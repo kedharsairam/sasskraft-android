@@ -27,7 +27,9 @@ import com.kraft.sasskraft.data.voice.VoiceEngine
 import com.kraft.sasskraft.data.voice.VoiceEngines
 import com.kraft.sasskraft.domain.BatteryReading
 import com.kraft.sasskraft.domain.CompanionEngine
+import com.kraft.sasskraft.domain.SNOOZE_ONE_HOUR_MILLIS
 import com.kraft.sasskraft.domain.SassLibrary
+import com.kraft.sasskraft.domain.Settings
 import com.kraft.sasskraft.domain.TriggerEvent
 import com.kraft.sasskraft.domain.TriggerKind
 import com.kraft.sasskraft.domain.batteryTrigger
@@ -38,7 +40,11 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Calendar
+import java.util.Locale
 
 /**
  * The companion's body on Android: a foreground service that listens for battery,
@@ -53,9 +59,11 @@ class CompanionService : Service() {
     companion object {
         const val ACTION_SAY = "com.kraft.sasskraft.action.SAY"
         const val ACTION_TOGGLE_MUTE = "com.kraft.sasskraft.action.TOGGLE_MUTE"
+        const val ACTION_SNOOZE = "com.kraft.sasskraft.action.SNOOZE"
+        const val ACTION_TEST_VOICE = "com.kraft.sasskraft.action.TEST_VOICE"
         private const val CHANNEL_ID = "companion"
         private const val NOTIFICATION_ID = 1
-
+        private const val TEST_PHRASE = "Testing, testing. This is how I sound."
 
         fun intent(context: Context, action: String? = null): Intent =
             Intent(context, CompanionService::class.java).apply {
@@ -68,7 +76,7 @@ class CompanionService : Service() {
     private lateinit var voice: VoiceEngine
     private lateinit var engine: CompanionEngine
     private var inForeground = false
-    private var muted = false
+    private var settings = Settings()
     private var lastReading: BatteryReading? = null
 
     private val batteryReceiver = object : BroadcastReceiver() {
@@ -83,13 +91,25 @@ class CompanionService : Service() {
 
     /**
      * Screen and lock events. ACTION_USER_PRESENT fires when the keyguard is dismissed,
-     * so unlock is classified by the clock ([unlockTrigger]): morning, late night, or a
-     * plain unlock. ACTION_SCREEN_OFF is the "put it down" idle trigger.
+     * so unlock is classified by the clock ([unlockTrigger]) using the user's morning and
+     * late-night windows: morning, late night, or a plain unlock. ACTION_SCREEN_OFF is
+     * the "put it down" idle trigger.
      */
     private val deviceReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
-                Intent.ACTION_USER_PRESENT -> emit(unlockTrigger(minuteOfDayNow()))
+                Intent.ACTION_USER_PRESENT -> scope.launch {
+                    val current = store.settings.first()
+                    emit(
+                        unlockTrigger(
+                            minuteOfDay = minuteOfDayNow(),
+                            morningStartMinute = current.morningStartMinuteOfDay,
+                            morningEndMinute = current.morningEndMinuteOfDay,
+                            lateNightStartMinute = current.lateNightStartMinuteOfDay,
+                            lateNightEndMinute = current.lateNightEndMinuteOfDay,
+                        )
+                    )
+                }
                 Intent.ACTION_SCREEN_OFF -> emit(TriggerKind.IDLE)
             }
         }
@@ -106,10 +126,12 @@ class CompanionService : Service() {
         val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
         val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
         if (level < 0) return
+        val rawTemp = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE)
         val reading = BatteryReading(
             percent = level * 100 / scale,
             plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0,
             full = status == BatteryManager.BATTERY_STATUS_FULL,
+            temperatureC = if (rawTemp == Int.MIN_VALUE) null else rawTemp / 10f,
         )
         batteryTrigger(lastReading, reading)?.let { emit(it) }
         lastReading = reading
@@ -148,8 +170,8 @@ class CompanionService : Service() {
             ContextCompat.RECEIVER_EXPORTED,
         )
         scope.launch {
-            store.settings.collect { settings ->
-                muted = settings.muted
+            store.settings.collect { current ->
+                settings = current
                 if (inForeground) refreshNotification()
             }
         }
@@ -168,6 +190,15 @@ class CompanionService : Service() {
             ACTION_TOGGLE_MUTE -> scope.launch {
                 val current = store.settings.first()
                 store.saveSettings(current.copy(muted = !current.muted))
+            }
+            ACTION_SNOOZE -> scope.launch {
+                val current = store.settings.first()
+                store.saveSettings(
+                    current.copy(pausedUntilMillis = System.currentTimeMillis() + SNOOZE_ONE_HOUR_MILLIS)
+                )
+            }
+            ACTION_TEST_VOICE -> scope.launch {
+                voice.say(TEST_PHRASE, store.settings.first().voice)
             }
         }
         return START_STICKY
@@ -199,12 +230,12 @@ class CompanionService : Service() {
     }
 
     private suspend fun handle(event: TriggerEvent) {
-        val settings = store.settings.first()
+        val current = store.settings.first()
         val state = store.state.first()
-        val pick = engine.next(state, settings, event) ?: return
+        val pick = engine.next(state, current, event) ?: return
         store.saveState(pick.state)
         store.setLastLine(pick.line.text)
-        voice.speak(pick.line.text, pick.line.tone)
+        voice.speak(pick.line, current.voice)
     }
 
     private fun createChannel() {
@@ -233,17 +264,36 @@ class CompanionService : Service() {
             intent(this, ACTION_TOGGLE_MUTE),
             android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
         )
-        val muteLabel = getString(if (muted) R.string.unmute else R.string.mute)
+        val snoozeIntent = android.app.PendingIntent.getService(
+            this,
+            2,
+            intent(this, ACTION_SNOOZE),
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
+        )
+        val muteLabel = getString(if (settings.muted) R.string.unmute else R.string.mute)
+        val text = when {
+            settings.isPausedAt(System.currentTimeMillis()) ->
+                getString(R.string.notification_paused, formatClock(settings.pausedUntilMillis))
+            settings.muted -> getString(R.string.notification_muted)
+            else -> getString(R.string.notification_listening)
+        }
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(getString(R.string.app_name))
-            .setContentText(getString(if (muted) R.string.notification_muted else R.string.notification_listening))
+            .setContentText(text)
             .setContentIntent(openIntent)
             .addAction(0, muteLabel, muteIntent)
+            .addAction(0, getString(R.string.snooze_one_hour), snoozeIntent)
             .setOngoing(true)
             .setSilent(true)
             .build()
     }
+
+    private fun formatClock(millis: Long): String =
+        Instant.ofEpochMilli(millis)
+            .atZone(ZoneId.systemDefault())
+            .toLocalTime()
+            .format(DateTimeFormatter.ofPattern("HH:mm", Locale.US))
 
     private fun refreshNotification() {
         getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, buildNotification())

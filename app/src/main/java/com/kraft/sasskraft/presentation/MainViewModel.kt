@@ -13,7 +13,10 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.kraft.sasskraft.data.SassStore
+import com.kraft.sasskraft.data.voice.TtsVoiceCatalog
+import com.kraft.sasskraft.domain.SNOOZE_ONE_HOUR_MILLIS
 import com.kraft.sasskraft.domain.Settings
+import com.kraft.sasskraft.domain.pauseUntilNextMinute
 import com.kraft.sasskraft.service.CompanionService
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -22,25 +25,46 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.util.Calendar
 
 data class UiState(
     val settings: Settings = Settings(),
     val lastLine: String = "",
     val running: Boolean = false,
     val batteryExempt: Boolean = false,
+    val availableVoices: List<String> = emptyList(),
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val store = SassStore(application)
     private val running = MutableStateFlow(false)
     private val batteryExempt = MutableStateFlow(false)
+    private val availableVoices = MutableStateFlow<List<String>>(emptyList())
 
     val uiState: StateFlow<UiState> =
-        combine(store.settings, store.lastLine, running, batteryExempt) { settings, lastLine, isRunning, exempt ->
-            UiState(settings = settings, lastLine = lastLine, running = isRunning, batteryExempt = exempt)
+        combine(
+            store.settings,
+            store.lastLine,
+            running,
+            batteryExempt,
+            availableVoices,
+        ) { settings, lastLine, isRunning, exempt, voices ->
+            UiState(
+                settings = settings,
+                lastLine = lastLine,
+                running = isRunning,
+                batteryExempt = exempt,
+                availableVoices = voices,
+            )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UiState())
 
     private val app: Application get() = getApplication()
+
+    init {
+        viewModelScope.launch {
+            availableVoices.value = TtsVoiceCatalog.offlineEnglishVoices(app)
+        }
+    }
 
     fun setMuted(value: Boolean) = updateSettings { it.copy(muted = value) }
 
@@ -52,8 +76,64 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setQuietEnd(minuteOfDay: Int) =
         updateSettings { it.copy(quietEndMinuteOfDay = minuteOfDay.coerceIn(0, 1439)) }
 
+    fun setMorningStart(minuteOfDay: Int) =
+        updateSettings { it.copy(morningStartMinuteOfDay = minuteOfDay.coerceIn(0, 1439)) }
+
+    fun setMorningEnd(minuteOfDay: Int) =
+        updateSettings { it.copy(morningEndMinuteOfDay = minuteOfDay.coerceIn(0, 1439)) }
+
+    fun setLateNightStart(minuteOfDay: Int) =
+        updateSettings { it.copy(lateNightStartMinuteOfDay = minuteOfDay.coerceIn(0, 1439)) }
+
+    fun setLateNightEnd(minuteOfDay: Int) =
+        updateSettings { it.copy(lateNightEndMinuteOfDay = minuteOfDay.coerceIn(0, 1439)) }
+
+    fun setGlobalCooldown(seconds: Int) =
+        updateSettings { it.copy(globalCooldownSeconds = seconds.coerceAtLeast(0)) }
+
+    fun setPoolEnabled(poolId: String, enabled: Boolean) = updateSettings { current ->
+        if (enabled) {
+            current.copy(disabledPools = current.disabledPools - poolId)
+        } else {
+            current.copy(disabledPools = current.disabledPools + poolId)
+        }
+    }
+
+    fun setUseClips(value: Boolean) =
+        updateSettings { it.copy(voice = it.voice.copy(useClips = value)) }
+
+    fun setBasePitch(value: Float) =
+        updateSettings { it.copy(voice = it.voice.copy(basePitch = value.coerceIn(0.7f, 1.3f))) }
+
+    fun setBaseRate(value: Float) =
+        updateSettings { it.copy(voice = it.voice.copy(baseRate = value.coerceIn(0.6f, 1.4f))) }
+
+    fun setVoiceName(name: String) =
+        updateSettings { it.copy(voice = it.voice.copy(voiceName = name)) }
+
+    fun snoozeOneHour() = updateSettings {
+        it.copy(pausedUntilMillis = System.currentTimeMillis() + SNOOZE_ONE_HOUR_MILLIS)
+    }
+
+    /** Pauses automatic triggers until the end of the quiet-hours window (the morning). */
+    fun pauseUntilMorning() {
+        val now = System.currentTimeMillis()
+        val cal = Calendar.getInstance()
+        val minute = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+        updateSettings {
+            it.copy(pausedUntilMillis = pauseUntilNextMinute(now, minute, it.quietEndMinuteOfDay))
+        }
+    }
+
+    fun resume() = updateSettings { it.copy(pausedUntilMillis = 0L) }
+
     fun saySomething() {
         ContextCompat.startForegroundService(app, CompanionService.intent(app, CompanionService.ACTION_SAY))
+        running.value = true
+    }
+
+    fun testVoice() {
+        ContextCompat.startForegroundService(app, CompanionService.intent(app, CompanionService.ACTION_TEST_VOICE))
         running.value = true
     }
 

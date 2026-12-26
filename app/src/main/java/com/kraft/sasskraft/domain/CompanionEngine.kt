@@ -13,6 +13,10 @@ data class Pick(val line: SassLine, val state: EngineState)
  * The decision-maker. Given what happened, the current state and the settings, either
  * says nothing (null) or picks a line and the state that follows.
  *
+ * Gates, in order: mute, pause, the pool's own switch, quiet hours (unless the trigger
+ * is exempt), the global cooldown, then the pool cooldown. The manual button bypasses
+ * every gate.
+ *
  * Pure: no clocks, no storage, no Android. Deterministic for a given [random].
  */
 class CompanionEngine(
@@ -25,6 +29,8 @@ class CompanionEngine(
 
         if (!event.kind.bypassesGates) {
             if (settings.muted) return null
+            if (settings.isPausedAt(event.atMillis)) return null
+            if (!settings.isPoolEnabled(pool.id)) return null
             if (!event.kind.exemptFromQuietHours && settings.isQuietAt(event.minuteOfDay)) return null
             if (event.atMillis - state.lastSpokenAt < settings.globalCooldownSeconds * 1000L) return null
             val lastPool = state.lastSpokenByPool[pool.id]

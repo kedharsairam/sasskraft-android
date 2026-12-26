@@ -20,6 +20,8 @@ class CompanionEngineTest {
         pools = mapOf(
             "battery_low" to Pool("battery_low", cooldownSeconds = 1800, lines = listOf(line("a"), line("b"), line("c"))),
             "charging_started" to Pool("charging_started", cooldownSeconds = 900, lines = listOf(line("d"), line("e"))),
+            "battery_hot" to Pool("battery_hot", cooldownSeconds = 1800, lines = listOf(line("h1"), line("h2"))),
+            "charging_stopped" to Pool("charging_stopped", cooldownSeconds = 900, lines = listOf(line("p1"), line("p2"))),
             "manual" to Pool("manual", cooldownSeconds = 0, lines = listOf(line("m1"), line("m2"))),
             "morning" to Pool("morning", cooldownSeconds = 36000, lines = listOf(line("g1"), line("g2"))),
             "late_night" to Pool("late_night", cooldownSeconds = 14400, lines = listOf(line("l1"), line("l2"))),
@@ -55,11 +57,62 @@ class CompanionEngineTest {
     }
 
     @Test
+    fun persisted_global_cooldown_setting_is_honoured() {
+        val settings = Settings(globalCooldownSeconds = 300)
+        val first = engine.next(EngineState(), settings, event(TriggerKind.BATTERY_LOW, 1000))!!
+        assertNull(engine.next(first.state, settings, event(TriggerKind.CHARGING_STARTED, 1200)))
+        assertNotNull(engine.next(first.state, settings, event(TriggerKind.CHARGING_STARTED, 1300)))
+    }
+
+    @Test
     fun pool_cooldown_blocks_same_pool_even_past_global() {
         val first = engine.next(EngineState(), Settings(), event(TriggerKind.BATTERY_LOW, 1000))
         assertNotNull(first)
         val second = engine.next(first!!.state, Settings(), event(TriggerKind.BATTERY_LOW, 1300))
         assertNull(second)
+    }
+
+    @Test
+    fun paused_says_nothing_for_automatic_triggers() {
+        val paused = Settings(pausedUntilMillis = 2_000_000L) // until t=2000s
+        assertNull(engine.next(EngineState(), paused, event(TriggerKind.BATTERY_LOW, 1000)))
+        assertNotNull(engine.next(EngineState(), paused, event(TriggerKind.BATTERY_LOW, 2000)))
+    }
+
+    @Test
+    fun manual_bypasses_pause() {
+        val paused = Settings(pausedUntilMillis = 9_999_000L)
+        val pick = engine.next(EngineState(), paused, event(TriggerKind.MANUAL, 1000))
+        assertNotNull(pick)
+        assertTrue(pick!!.line.id.startsWith("m"))
+    }
+
+    @Test
+    fun disabled_pool_says_nothing_until_switched_back_on() {
+        val settings = Settings(disabledPools = setOf("battery_low"))
+        assertNull(engine.next(EngineState(), settings, event(TriggerKind.BATTERY_LOW, 1000)))
+        val enabled = settings.copy(disabledPools = emptySet())
+        assertNotNull(engine.next(EngineState(), enabled, event(TriggerKind.BATTERY_LOW, 1000)))
+    }
+
+    @Test
+    fun disabled_pool_does_not_bypass_its_switch_via_late_night() {
+        val settings = Settings(disabledPools = setOf("late_night"))
+        assertNull(engine.next(EngineState(), settings, event(TriggerKind.LATE_NIGHT, 1000, minute = 23 * 60 + 30)))
+    }
+
+    @Test
+    fun battery_hot_pool_speaks() {
+        val pick = engine.next(EngineState(), Settings(), event(TriggerKind.BATTERY_HOT, 1000))
+        assertNotNull(pick)
+        assertTrue(pick!!.line.id.startsWith("h"))
+    }
+
+    @Test
+    fun charging_stopped_pool_speaks() {
+        val pick = engine.next(EngineState(), Settings(), event(TriggerKind.CHARGING_STOPPED, 1000))
+        assertNotNull(pick)
+        assertTrue(pick!!.line.id.startsWith("p"))
     }
 
     @Test

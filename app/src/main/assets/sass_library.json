@@ -12,7 +12,13 @@
         { "id": "battery_low_05", "tone": "WARM", "text": "Battery's on its last legs. Go on, the charger is right there." },
         { "id": "battery_low_06", "tone": "CHEEKY", "text": "Running on fumes. The phone is asking for a break you won't give it." },
         { "id": "battery_low_07", "tone": "BLUNT", "text": "Ten percent left. Let's not pretend you'll remember in a minute." },
-        { "id": "battery_low_08", "tone": "DEADPAN", "text": "The battery has done its best. Do yours." }
+        { "id": "battery_low_08", "tone": "DEADPAN", "text": "The battery has done its best. Do yours." },
+        { "id": "battery_low_09", "tone": "CHEEKY", "text": "That panic you're feeling? That's the battery talking. Plug in." },
+        { "id": "battery_low_10", "tone": "DEADPAN", "text": "Low battery. The phone has started making peace with its choices." },
+        { "id": "battery_low_11", "tone": "BLUNT", "text": "Plug it in. Now. We're not doing the one percent shuffle again." },
+        { "id": "battery_low_12", "tone": "WARM", "text": "Nearly empty. One cable, thirty seconds, crisis over." },
+        { "id": "battery_low_13", "tone": "CHEEKY", "text": "You've got more willpower left than battery. Impressive. Still, plug in." },
+        { "id": "battery_low_14", "tone": "DEADPAN", "text": "Power reserve: critically low. Your priorities: questionable." }
       ]
     },
     {
@@ -24,7 +30,31 @@
         { "id": "battery_full_03", "tone": "BLUNT", "text": "Full battery. You can stop hovering now." },
         { "id": "battery_full_04", "tone": "CHEEKY", "text": "Done charging. Leaving it plugged in is not a personality." },
         { "id": "battery_full_05", "tone": "WARM", "text": "Battery's full. Take the win and unplug." },
-        { "id": "battery_full_06", "tone": "DEADPAN", "text": "All charged up. Go do something with it." }
+        { "id": "battery_full_06", "tone": "DEADPAN", "text": "All charged up. Go do something with it." },
+        { "id": "battery_full_07", "tone": "BLUNT", "text": "Full. Pull the cable. That's an instruction, not a vibe." },
+        { "id": "battery_full_08", "tone": "CHEEKY", "text": "Battery hit one hundred. The phone is now officially spoiled." },
+        { "id": "battery_full_09", "tone": "DEADPAN", "text": "Charged. It will never appreciate this. I do." },
+        { "id": "battery_full_10", "tone": "WARM", "text": "All full. Unplug and go enjoy being untethered." },
+        { "id": "battery_full_11", "tone": "CHEEKY", "text": "One hundred percent. Show-off." },
+        { "id": "battery_full_12", "tone": "BLUNT", "text": "Enough. Unplug it before this becomes a relationship." }
+      ]
+    },
+    {
+      "id": "battery_hot",
+      "cooldownSeconds": 1800,
+      "lines": [
+        { "id": "battery_hot_01", "tone": "BLUNT", "text": "The battery's hot. Unplug it and let it breathe." },
+        { "id": "battery_hot_02", "tone": "DEADPAN", "text": "Forty degrees. Your phone is now a small hot plate." },
+        { "id": "battery_hot_03", "tone": "CHEEKY", "text": "It's sweating. Take the charger off before it files a complaint." },
+        { "id": "battery_hot_04", "tone": "WARM", "text": "The battery's getting warm. Unplug for a bit and let it cool." },
+        { "id": "battery_hot_05", "tone": "BLUNT", "text": "Hot battery. Stop charging and get it out of the sun." },
+        { "id": "battery_hot_06", "tone": "DEADPAN", "text": "This is your phone asking for shade and a short break." },
+        { "id": "battery_hot_07", "tone": "CHEEKY", "text": "Heating up nicely. Shame there's no toast to put on it." },
+        { "id": "battery_hot_08", "tone": "DEADPAN", "text": "Battery temperature: yes. Keep charging: no." },
+        { "id": "battery_hot_09", "tone": "WARM", "text": "Hey, it's getting hot in there. Unplug for a minute." },
+        { "id": "battery_hot_10", "tone": "BLUNT", "text": "Unplug now. The battery will thank you later." },
+        { "id": "battery_hot_11", "tone": "CHEEKY", "text": "You wanted a pocket warmer? You got one, and a warning." },
+        { "id": "battery_hot_12", "tone": "DEADPAN", "text": "The battery has left its comfort zone. Follow it out." }
       ]
     },
     {
@@ -36,7 +66,31 @@
         { "id": "charging_started_03", "tone": "CHEEKY", "text": "Charging. That's the smartest thing you've done all hour." },
         { "id": "charging_started_04", "tone": "BLUNT", "text": "Power's flowing. Try not to unplug it in two minutes." },
         { "id": "charging_started_05", "tone": "WARM", "text": "Good. It was getting embarrassing." },
-        { "id": "charging_started_06", "tone": "DEADPAN", "text": "Charger in. Crisis postponed." }
+        { "id": "charging_started_06", "tone": "DEADPAN", "text": "Charger in. Crisis postponed." },
+        { "id": "charging_started_07", "tone": "WARM", "text": "There we go. It's eating again." },
+        { "id": "charging_started_08", "tone": "DEADPAN", "text": "You found a socket. Society is saved." },
+        { "id": "charging_started_09", "tone": "BLUNT", "text": "Charging. Keep it in until you see a hundred." },
+        { "id": "charging_started_10", "tone": "CHEEKY", "text": "Cable in. The little lightning bolt is very excited." },
+        { "id": "charging_started_11", "tone": "DEADPAN", "text": "You plugged it in. Slow clap." },
+        { "id": "charging_started_12", "tone": "WARM", "text": "Good call. Nobody likes a dead phone at midnight." }
+      ]
+    },
+    {
+      "id": "charging_stopped",
+      "cooldownSeconds": 900,
+      "lines": [
+        { "id": "charging_stopped_01", "tone": "DEADPAN", "text": "Charger out. Guess we're living on the edge now." },
+        { "id": "charging_stopped_02", "tone": "CHEEKY", "text": "Unplugged already? That was quick." },
+        { "id": "charging_stopped_03", "tone": "BLUNT", "text": "Charging stopped. Plug it back if you actually want battery." },
+        { "id": "charging_stopped_04", "tone": "WARM", "text": "The charger's out. Just checking that was on purpose." },
+        { "id": "charging_stopped_05", "tone": "CHEEKY", "text": "Free from the cable already? It barely got to know you." },
+        { "id": "charging_stopped_06", "tone": "DEADPAN", "text": "Charging halted. The battery is choosing to respect your decision. Quietly." },
+        { "id": "charging_stopped_07", "tone": "BLUNT", "text": "Cable's out. Keep an eye on the percentage." },
+        { "id": "charging_stopped_08", "tone": "DEADPAN", "text": "Unplugged. The lightning bolt will remember this." },
+        { "id": "charging_stopped_09", "tone": "CHEEKY", "text": "Released the charger. Bold freedom." },
+        { "id": "charging_stopped_10", "tone": "WARM", "text": "Charger came out. No harm done — yet." },
+        { "id": "charging_stopped_11", "tone": "DEADPAN", "text": "Charging stopped. That's one way to test a battery." },
+        { "id": "charging_stopped_12", "tone": "BLUNT", "text": "Unplugged. Make it count, because it's not charging now." }
       ]
     },
     {
@@ -50,7 +104,13 @@
         { "id": "morning_05", "tone": "CHEEKY", "text": "First unlock of the day. What's the plan, champion?" },
         { "id": "morning_06", "tone": "DEADPAN", "text": "You checked your phone before your plans. Bold." },
         { "id": "morning_07", "tone": "BLUNT", "text": "Eyes open. Brain optional for the next ten minutes." },
-        { "id": "morning_08", "tone": "WARM", "text": "New day, same phone, better attitude. Go." }
+        { "id": "morning_08", "tone": "WARM", "text": "New day, same phone, better attitude. Go." },
+        { "id": "morning_09", "tone": "DEADPAN", "text": "Morning. The alarm lost, apparently." },
+        { "id": "morning_10", "tone": "CHEEKY", "text": "Look at you, awake before your responsibilities." },
+        { "id": "morning_11", "tone": "BLUNT", "text": "Phone down, water first, then whatever disaster you call a plan." },
+        { "id": "morning_12", "tone": "WARM", "text": "Morning. Whatever yesterday was, today's a clean page." },
+        { "id": "morning_13", "tone": "CHEEKY", "text": "You're up! The overachiever of your own life." },
+        { "id": "morning_14", "tone": "DEADPAN", "text": "Awake. The rest of the day is watching to see what you do." }
       ]
     },
     {
@@ -64,7 +124,13 @@
         { "id": "late_night_05", "tone": "DEADPAN", "text": "Midnight scrolling. A classic. Go to bed." },
         { "id": "late_night_06", "tone": "WARM", "text": "Hey. Whatever it is, it can wait until morning. Good night." },
         { "id": "late_night_07", "tone": "CHEEKY", "text": "I'm a phone. Even I think you should sleep." },
-        { "id": "late_night_08", "tone": "BLUNT", "text": "Nothing good happens on your phone after midnight. Including this." }
+        { "id": "late_night_08", "tone": "BLUNT", "text": "Nothing good happens on your phone after midnight. Including this." },
+        { "id": "late_night_09", "tone": "CHEEKY", "text": "It's very late and you're very awake. These are not compatible." },
+        { "id": "late_night_10", "tone": "BLUNT", "text": "Clock says midnight. Eyes say go to bed." },
+        { "id": "late_night_11", "tone": "DEADPAN", "text": "Still scrolling. The night has notes." },
+        { "id": "late_night_12", "tone": "WARM", "text": "Bed's right there. So is tomorrow. Sleep, please." },
+        { "id": "late_night_13", "tone": "CHEEKY", "text": "One more video? That's what you said three videos ago." },
+        { "id": "late_night_14", "tone": "BLUNT", "text": "Sleep. Now. The phone will keep till sunrise." }
       ]
     },
     {
@@ -78,7 +144,13 @@
         { "id": "unlock_05", "tone": "WARM", "text": "Hey. Nice to see you." },
         { "id": "unlock_06", "tone": "DEADPAN", "text": "We do this a lot, you and I." },
         { "id": "unlock_07", "tone": "BLUNT", "text": "Whatever you're about to open, you probably opened it ten minutes ago." },
-        { "id": "unlock_08", "tone": "CHEEKY", "text": "Welcome back to the little glowing rectangle." }
+        { "id": "unlock_08", "tone": "CHEEKY", "text": "Welcome back to the little glowing rectangle." },
+        { "id": "unlock_09", "tone": "WARM", "text": "Back again. Good." },
+        { "id": "unlock_10", "tone": "CHEEKY", "text": "Unlocked. The screen was starting to get bored." },
+        { "id": "unlock_11", "tone": "BLUNT", "text": "That's the third time. Check if it still sparks joy." },
+        { "id": "unlock_12", "tone": "DEADPAN", "text": "Hello again. The screen hasn't missed you." },
+        { "id": "unlock_13", "tone": "CHEEKY", "text": "Ooh, unlock number whatever. Go on, tap something." },
+        { "id": "unlock_14", "tone": "WARM", "text": "Hey there. Let's keep it short, shall we?" }
       ]
     },
     {
@@ -92,7 +164,13 @@
         { "id": "idle_05", "tone": "WARM", "text": "Rest your eyes. The internet survives without you." },
         { "id": "idle_06", "tone": "DEADPAN", "text": "Screen off. Life: two points." },
         { "id": "idle_07", "tone": "CHEEKY", "text": "Bye then. I'll keep an eye on the battery." },
-        { "id": "idle_08", "tone": "BLUNT", "text": "Put it down and walk away. That's the whole trick." }
+        { "id": "idle_08", "tone": "BLUNT", "text": "Put it down and walk away. That's the whole trick." },
+        { "id": "idle_09", "tone": "DEADPAN", "text": "Screen off. The world keeps turning. Shocking." },
+        { "id": "idle_10", "tone": "CHEEKY", "text": "Put down the tiny window. Go be a person." },
+        { "id": "idle_11", "tone": "WARM", "text": "Lights out. Come back when you want." },
+        { "id": "idle_12", "tone": "BLUNT", "text": "That's enough screen for now. Go do something." },
+        { "id": "idle_13", "tone": "DEADPAN", "text": "Locked and tucked away. Very sensible." },
+        { "id": "idle_14", "tone": "CHEEKY", "text": "Goodbye for now. Don't make it weird." }
       ]
     },
     {
@@ -108,7 +186,11 @@
         { "id": "manual_07", "tone": "CHEEKY", "text": "I see you've discovered the button. Excellent detective work." },
         { "id": "manual_08", "tone": "WARM", "text": "Hello. I'm the only one in this house that doesn't need a firmware update." },
         { "id": "manual_09", "tone": "BLUNT", "text": "Say the word and I'll be witty. That was the word, right?" },
-        { "id": "manual_10", "tone": "DEADPAN", "text": "Right back at you. Now go charge your phone, probably." }
+        { "id": "manual_10", "tone": "DEADPAN", "text": "Right back at you. Now go charge your phone, probably." },
+        { "id": "manual_11", "tone": "DEADPAN", "text": "Button pressed. Sass delivered. You're welcome." },
+        { "id": "manual_12", "tone": "CHEEKY", "text": "You could charge rent, you keep pressing me." },
+        { "id": "manual_13", "tone": "WARM", "text": "Hello again. Still here, still judging, still fond of you." },
+        { "id": "manual_14", "tone": "BLUNT", "text": "That's the button. It does one thing. You've mastered it." }
       ]
     }
   ]

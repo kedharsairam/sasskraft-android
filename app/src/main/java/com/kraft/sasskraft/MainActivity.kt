@@ -13,6 +13,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.MaterialTheme
@@ -21,14 +22,39 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.activity.viewModels
 import androidx.core.content.ContextCompat
+import com.kraft.sasskraft.presentation.MainActions
 import com.kraft.sasskraft.presentation.MainScreen
 import com.kraft.sasskraft.presentation.MainViewModel
 import com.kraft.sasskraft.ui.theme.SassKraftTheme
 
 class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels()
+
+    private val actions get() = MainActions(
+        toggleMute = viewModel::setMuted,
+        saySomething = viewModel::saySomething,
+        start = viewModel::startCompanion,
+        stop = viewModel::stopCompanion,
+        snoozeOneHour = viewModel::snoozeOneHour,
+        pauseUntilMorning = viewModel::pauseUntilMorning,
+        resume = viewModel::resume,
+        quietEnabled = viewModel::setQuietHoursEnabled,
+        quietStart = viewModel::setQuietStart,
+        quietEnd = viewModel::setQuietEnd,
+        poolEnabled = viewModel::setPoolEnabled,
+        morningStart = viewModel::setMorningStart,
+        morningEnd = viewModel::setMorningEnd,
+        lateNightStart = viewModel::setLateNightStart,
+        lateNightEnd = viewModel::setLateNightEnd,
+        globalCooldown = viewModel::setGlobalCooldown,
+        useClips = viewModel::setUseClips,
+        voiceName = viewModel::setVoiceName,
+        basePitch = viewModel::setBasePitch,
+        baseRate = viewModel::setBaseRate,
+        testVoice = viewModel::testVoice,
+        allowBackground = viewModel::requestBatteryExemption,
+    )
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -55,14 +81,7 @@ class MainActivity : ComponentActivity() {
                 ) {
                     MainScreen(
                         state = state,
-                        onToggleMute = viewModel::setMuted,
-                        onSaySomething = viewModel::saySomething,
-                        onStart = viewModel::startCompanion,
-                        onStop = viewModel::stopCompanion,
-                        onQuietEnabled = viewModel::setQuietHoursEnabled,
-                        onQuietStart = viewModel::setQuietStart,
-                        onQuietEnd = viewModel::setQuietEnd,
-                        onAllowBackground = viewModel::requestBatteryExemption,
+                        actions = actions,
                         modifier = Modifier.safeDrawingPadding(),
                     )
                 }

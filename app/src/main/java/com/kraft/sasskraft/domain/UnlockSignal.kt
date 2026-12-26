@@ -15,14 +15,21 @@ const val LATE_NIGHT_END_MINUTE = 5 * 60
 /**
  * Classifies a screen unlock by the time of day it happened.
  *
- * 05:00-10:59 is the morning, 23:00-04:59 is late night, everything else is a plain
- * unlock. Pure, so the boundaries are unit-tested instead of discovered at 2 a.m.
+ * Morning and late night are windows the user can move in Settings; the defaults are
+ * 05:00-10:59 and 23:00-04:59. A window where end <= start wraps midnight. Everything
+ * else is a plain unlock. Pure, so the boundaries are unit-tested instead of
+ * discovered at 2 a.m.
  */
-fun unlockTrigger(minuteOfDay: Int): TriggerKind {
-    val m = minuteOfDay.coerceIn(0, 1439)
+fun unlockTrigger(
+    minuteOfDay: Int,
+    morningStartMinute: Int = MORNING_START_MINUTE,
+    morningEndMinute: Int = MORNING_END_MINUTE,
+    lateNightStartMinute: Int = LATE_NIGHT_START_MINUTE,
+    lateNightEndMinute: Int = LATE_NIGHT_END_MINUTE,
+): TriggerKind {
     return when {
-        m in MORNING_START_MINUTE until MORNING_END_MINUTE -> TriggerKind.MORNING
-        m >= LATE_NIGHT_START_MINUTE || m < LATE_NIGHT_END_MINUTE -> TriggerKind.LATE_NIGHT
+        inMinuteWindow(minuteOfDay, morningStartMinute, morningEndMinute) -> TriggerKind.MORNING
+        inMinuteWindow(minuteOfDay, lateNightStartMinute, lateNightEndMinute) -> TriggerKind.LATE_NIGHT
         else -> TriggerKind.UNLOCK
     }
 }

@@ -36,4 +36,19 @@ class SettingsTest {
         assertFalse(Settings(quietHoursEnabled = false).isQuietAt(0))
         assertFalse(Settings(quietHoursEnabled = false).isQuietAt(23 * 60))
     }
+
+    @Test
+    fun pause_is_active_until_its_deadline_only() {
+        val settings = Settings(pausedUntilMillis = 5_000L)
+        assertTrue(settings.isPausedAt(4_999L))
+        assertFalse(settings.isPausedAt(5_000L))
+        assertFalse(Settings().isPausedAt(1L))
+    }
+
+    @Test
+    fun pool_switch_defaults_on_and_can_be_toggled_off() {
+        val settings = Settings(disabledPools = setOf("late_night"))
+        assertTrue(settings.isPoolEnabled("battery_low"))
+        assertFalse(settings.isPoolEnabled("late_night"))
+    }
 }

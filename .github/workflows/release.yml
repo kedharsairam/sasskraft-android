@@ -1,0 +1,99 @@
+name: Build & Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+defaults:
+  run:
+    working-directory: sasskraft-android
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout SassKraft
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: sasskraft-android
+
+      - name: Checkout kraft-foundation
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: kedharsairam/kraft-foundation
+          path: kraft-foundation
+          # kraft-foundation is private (since 2026-12-20), so the default
+          # GITHUB_TOKEN cannot read it. Read-only deploy key on kraft-foundation.
+          ssh-key: ${{ secrets.KRAFT_FOUNDATION_DEPLOY_KEY }}
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
+      - name: Check tag matches versionName
+        run: |
+          TAG="${{ github.ref_name }}"
+          VER=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts)
+          if [ "${TAG#v}" != "$VER" ]; then
+            echo "::error::Tag $TAG does not match versionName $VER — bump app/build.gradle.kts or fix the tag, then re-push."
+            exit 1
+          fi
+
+      - name: Quality gate
+        run: node ../kraft-foundation/tools/kraft-lint/kraft-lint.js . --format github
+
+      - name: Run tests
+        run: ./gradlew testDebugUnitTest --no-daemon
+
+      - name: Install release keystore from secrets
+        env:
+          KEYSTORE_BASE64: ${{ secrets.SASSKRAFT_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.SASSKRAFT_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.SASSKRAFT_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.SASSKRAFT_KEY_PASSWORD }}
+        run: |
+          test -n "$KEYSTORE_BASE64" || { echo "SASSKRAFT_KEYSTORE_BASE64 secret missing"; exit 1; }
+          echo "$KEYSTORE_BASE64" | base64 -d > release.jks
+          printf 'storeFile=release.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
+            "$STORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > keystore.properties
+
+      - name: Build release APK
+        run: ./gradlew assembleRelease --no-daemon
+
+      - name: Rename APK, verify signature, write checksums
+        id: rename
+        run: |
+          TAG="${{ github.ref_name }}"
+          VERSION="${TAG#v}"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          APK=app/build/outputs/apk/release/SassKraft-${VERSION}.apk
+          mv app/build/outputs/apk/release/app-release.apk "$APK"
+          SIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          "$SIGNER" verify --print-certs "$APK"
+          (cd app/build/outputs/apk/release && sha256sum SassKraft-${VERSION}.apk > SHA256SUMS.txt)
+
+      - name: Create Release
+        uses: softprops/action-gh-release@bf086daee56da7ada83549cda7cd1bdfa0780815 # v3.0.5
+        with:
+          name: SassKraft ${{ github.ref_name }}
+          body: |
+            ## SassKraft ${{ github.ref_name }}
+
+            ### Install
+            1. Download `SassKraft-${{ steps.rename.outputs.version }}.apk`
+            2. Open the file on your Android device
+            3. Allow "Install from unknown sources" if prompted
+
+            ### Notes
+            - Release APK is signed with SassKraft's private release keystore. Verify with `sha256sum -c SHA256SUMS.txt`.
+          files: |
+            sasskraft-android/app/build/outputs/apk/release/SassKraft-*.apk
+            sasskraft-android/app/build/outputs/apk/release/SHA256SUMS.txt

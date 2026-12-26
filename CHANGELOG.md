@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.3.0 — 2026-12-26
+
+- **Snooze and pause** — Snooze 1h from the app and from a new notification action, Pause
+  until the quiet-hours end time, Resume. Automatic triggers stay silent while paused;
+  "Say something" still speaks. The notification shows "Paused until HH:mm".
+- **Per-trigger switches** — every pool has a switch in the Triggers card. A disabled pool
+  is skipped before any cooldown is touched.
+- **Configurable windows and cooldown** — morning and late-night unlock windows are time
+  pickers (defaults unchanged: 05:00–10:59, 23:00–04:59); global cooldown is selectable
+  (30 s / 1 min / 2 min / 5 min, default 2 min).
+- **Content expansion** — 62 → 132 lines across 10 pools (12–14 lines per pool).
+- **New triggers** — battery hot (temperature crossing 40 °C, re-arms after cooling) and
+  charging stopped (unplugged while not full; unplugging at 100% stays silent).
+- **Pre-rendered clips** — all 132 lines rendered offline with piper-tts
+  (`tools/render_clips.py`, `en_US-amy-medium` voice) to `assets/clips/<line id>.ogg`
+  (Vorbis, 22.05 kHz mono, ~4 MB). `ClipVoiceEngine` plays the clip via `MediaPlayer`
+  with the `.ogg` assets stored uncompressed; falls back to system TTS when a clip is
+  missing, clips are off, or playback fails.
+- **Voice settings** — pick an installed offline English voice, base pitch (0.7–1.3) and
+  base rate (0.6–1.4) sliders, clips on/off toggle, and a "Test voice" button. Tone
+  offsets multiply the user's base pitch and rate.
+- **Release automation** — `.github/workflows/release.yml` gates, tests, signs from
+  repository secrets, verifies with `apksigner`, and attaches `SassKraft-<version>.apk`
+  plus `SHA256SUMS.txt` on a `v*` tag.
+- Tests 33 → 57 (`TimeWindowTest`, `SnoozeTest`, clip coverage and orphan checks,
+  battery-hot/charging-stopped/pause/switch/window cases).
+- Version 0.3.0 / versionCode 3.
+
 ## 0.2.0 — 2026-12-26
 
 - Verified on a Realme RMX3998 (Android 16): screen-off idle, unlock, late-night unlock

@@ -14,7 +14,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/** Guards the bundled asset that the app loads at runtime. */
+/** Guards the bundled assets that the app loads at runtime. */
 class LibraryAssetTest {
 
     private val root = Json.parseToJsonElement(
@@ -22,6 +22,7 @@ class LibraryAssetTest {
     ).jsonObject
 
     private val pools = root.getValue("pools").jsonArray.map { it.jsonObject }
+    private val clipsDir = File("src/main/assets/clips")
 
     @Test
     fun every_trigger_kind_has_a_pool() {
@@ -53,10 +54,35 @@ class LibraryAssetTest {
         for (pool in pools) {
             val lines = pool.getValue("lines").jsonArray
             assertTrue(
-                "${pool.getValue("id")} needs at least 4 lines to avoid repeating",
-                lines.size >= 4,
+                "${pool.getValue("id")} needs at least 12 lines to stay fresh",
+                lines.size >= 12,
             )
             assertTrue(pool.getValue("cooldownSeconds").jsonPrimitive.content.toInt() >= 0)
         }
+    }
+
+    @Test
+    fun every_line_has_a_rendered_clip() {
+        val missing = mutableListOf<String>()
+        for (pool in pools) {
+            for (line in pool.getValue("lines").jsonArray) {
+                val id = line.jsonObject.getValue("id").jsonPrimitive.content
+                val clip = File(clipsDir, "$id.ogg")
+                if (!clip.isFile || clip.length() < 1024L) missing += id
+            }
+        }
+        assertTrue("lines without a bundled clip: $missing", missing.isEmpty())
+    }
+
+    @Test
+    fun no_orphan_clips() {
+        val known = pools.flatMap { pool ->
+            pool.getValue("lines").jsonArray.map { it.jsonObject.getValue("id").jsonPrimitive.content }
+        }.toSet()
+        val orphans = clipsDir.listFiles()
+            ?.map { it.nameWithoutExtension }
+            ?.filter { it !in known }
+            .orEmpty()
+        assertTrue("clips without a library line: $orphans", orphans.isEmpty())
     }
 }

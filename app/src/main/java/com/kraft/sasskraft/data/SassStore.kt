@@ -7,11 +7,15 @@ package com.kraft.sasskraft.data
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.kraft.sasskraft.domain.EngineState
 import com.kraft.sasskraft.domain.Settings
+import com.kraft.sasskraft.domain.VoiceProfile
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
@@ -36,16 +40,41 @@ class SassStore(context: Context) {
         val quietEnabled = booleanPreferencesKey("quiet_enabled")
         val quietStart = intPreferencesKey("quiet_start_minute")
         val quietEnd = intPreferencesKey("quiet_end_minute")
+        val cooldown = intPreferencesKey("global_cooldown_seconds")
+        val pausedUntil = longPreferencesKey("paused_until_millis")
+        val disabledPools = stringSetPreferencesKey("disabled_pools")
+        val morningStart = intPreferencesKey("morning_start_minute")
+        val morningEnd = intPreferencesKey("morning_end_minute")
+        val lateNightStart = intPreferencesKey("late_night_start_minute")
+        val lateNightEnd = intPreferencesKey("late_night_end_minute")
+        val basePitch = floatPreferencesKey("voice_base_pitch")
+        val baseRate = floatPreferencesKey("voice_base_rate")
+        val voiceName = stringPreferencesKey("voice_name")
+        val useClips = booleanPreferencesKey("voice_use_clips")
         val state = stringPreferencesKey("engine_state")
         val lastLine = stringPreferencesKey("last_line")
     }
 
     val settings: Flow<Settings> = appContext.sassDataStore.data.map { prefs ->
+        val defaults = Settings()
         Settings(
-            muted = prefs[Keys.muted] ?: false,
-            quietHoursEnabled = prefs[Keys.quietEnabled] ?: true,
-            quietStartMinuteOfDay = prefs[Keys.quietStart] ?: (22 * 60),
-            quietEndMinuteOfDay = prefs[Keys.quietEnd] ?: (7 * 60),
+            muted = prefs[Keys.muted] ?: defaults.muted,
+            quietHoursEnabled = prefs[Keys.quietEnabled] ?: defaults.quietHoursEnabled,
+            quietStartMinuteOfDay = prefs[Keys.quietStart] ?: defaults.quietStartMinuteOfDay,
+            quietEndMinuteOfDay = prefs[Keys.quietEnd] ?: defaults.quietEndMinuteOfDay,
+            globalCooldownSeconds = prefs[Keys.cooldown] ?: defaults.globalCooldownSeconds,
+            pausedUntilMillis = prefs[Keys.pausedUntil] ?: defaults.pausedUntilMillis,
+            disabledPools = prefs[Keys.disabledPools] ?: defaults.disabledPools,
+            morningStartMinuteOfDay = prefs[Keys.morningStart] ?: defaults.morningStartMinuteOfDay,
+            morningEndMinuteOfDay = prefs[Keys.morningEnd] ?: defaults.morningEndMinuteOfDay,
+            lateNightStartMinuteOfDay = prefs[Keys.lateNightStart] ?: defaults.lateNightStartMinuteOfDay,
+            lateNightEndMinuteOfDay = prefs[Keys.lateNightEnd] ?: defaults.lateNightEndMinuteOfDay,
+            voice = VoiceProfile(
+                basePitch = prefs[Keys.basePitch] ?: defaults.voice.basePitch,
+                baseRate = prefs[Keys.baseRate] ?: defaults.voice.baseRate,
+                voiceName = prefs[Keys.voiceName] ?: defaults.voice.voiceName,
+                useClips = prefs[Keys.useClips] ?: defaults.voice.useClips,
+            ),
         )
     }
 
@@ -61,6 +90,17 @@ class SassStore(context: Context) {
             prefs[Keys.quietEnabled] = settings.quietHoursEnabled
             prefs[Keys.quietStart] = settings.quietStartMinuteOfDay
             prefs[Keys.quietEnd] = settings.quietEndMinuteOfDay
+            prefs[Keys.cooldown] = settings.globalCooldownSeconds
+            prefs[Keys.pausedUntil] = settings.pausedUntilMillis
+            prefs[Keys.disabledPools] = settings.disabledPools
+            prefs[Keys.morningStart] = settings.morningStartMinuteOfDay
+            prefs[Keys.morningEnd] = settings.morningEndMinuteOfDay
+            prefs[Keys.lateNightStart] = settings.lateNightStartMinuteOfDay
+            prefs[Keys.lateNightEnd] = settings.lateNightEndMinuteOfDay
+            prefs[Keys.basePitch] = settings.voice.basePitch
+            prefs[Keys.baseRate] = settings.voice.baseRate
+            prefs[Keys.voiceName] = settings.voice.voiceName
+            prefs[Keys.useClips] = settings.voice.useClips
         }
     }
 

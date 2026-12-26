@@ -14,13 +14,19 @@ android {
         applicationId = "com.kraft.sasskraft"
         minSdk = 26
         targetSdk = 37
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildFeatures {
         buildConfig = true
+    }
+
+    androidResources {
+        // Clips are played from assets through AssetFileDescriptor + MediaPlayer,
+        // which only works when the .ogg files are stored uncompressed.
+        noCompress += "ogg"
     }
 
     val keystoreProperties = Properties().apply {

@@ -10,8 +10,12 @@ import org.junit.Test
 
 class BatterySignalTest {
 
-    private fun reading(percent: Int, plugged: Boolean = false, full: Boolean = false) =
-        BatteryReading(percent = percent, plugged = plugged, full = full)
+    private fun reading(
+        percent: Int,
+        plugged: Boolean = false,
+        full: Boolean = false,
+        tempC: Float? = 30f,
+    ) = BatteryReading(percent = percent, plugged = plugged, full = full, temperatureC = tempC)
 
     @Test
     fun first_reading_is_baseline() {
@@ -55,7 +59,53 @@ class BatterySignalTest {
     }
 
     @Test
-    fun unplugging_is_silent() {
-        assertNull(batteryTrigger(reading(40, plugged = true), reading(40, plugged = false)))
+    fun unplugging_while_not_full_fires_charging_stopped() {
+        assertEquals(
+            TriggerKind.CHARGING_STOPPED,
+            batteryTrigger(reading(40, plugged = true), reading(40, plugged = false)),
+        )
+        assertNull(batteryTrigger(reading(40, plugged = false), reading(39, plugged = false)))
+    }
+
+    @Test
+    fun unplugging_when_full_is_silent() {
+        assertNull(
+            batteryTrigger(
+                reading(100, plugged = true, full = true),
+                reading(100, plugged = false),
+            ),
+        )
+    }
+
+    @Test
+    fun crossing_the_hot_threshold_fires_once() {
+        assertEquals(
+            TriggerKind.BATTERY_HOT,
+            batteryTrigger(reading(60, tempC = 39.9f), reading(60, tempC = 40f)),
+        )
+        assertNull(batteryTrigger(reading(60, tempC = 40f), reading(60, tempC = 41.5f)))
+    }
+
+    @Test
+    fun hot_fires_again_after_cooling_below_the_threshold() {
+        val hot = reading(60, tempC = 41f)
+        val cool = reading(60, tempC = 38f)
+        assertNull(batteryTrigger(hot, cool))
+        assertEquals(TriggerKind.BATTERY_HOT, batteryTrigger(cool, reading(60, tempC = 40.2f)))
+    }
+
+    @Test
+    fun missing_temperature_is_not_hot_but_the_first_hot_reading_fires() {
+        assertNull(batteryTrigger(reading(60, tempC = null), reading(60, tempC = null)))
+        assertEquals(TriggerKind.BATTERY_HOT, batteryTrigger(reading(60, tempC = null), reading(60, tempC = 45f)))
+    }
+
+    @Test
+    fun hot_outranks_other_edges_in_the_same_reading() {
+        val hotAndFull = reading(100, plugged = true, full = true, tempC = 42f)
+        assertEquals(
+            TriggerKind.BATTERY_HOT,
+            batteryTrigger(reading(99, plugged = true, tempC = 39f), hotAndFull),
+        )
     }
 }

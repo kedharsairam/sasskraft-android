@@ -21,7 +21,9 @@ enum class TriggerKind(
 ) {
     BATTERY_LOW("battery_low"),
     BATTERY_FULL("battery_full"),
+    BATTERY_HOT("battery_hot"),
     CHARGING_STARTED("charging_started"),
+    CHARGING_STOPPED("charging_stopped"),
     MORNING("morning"),
     LATE_NIGHT("late_night", exemptFromQuietHours = true),
     UNLOCK("unlock"),
