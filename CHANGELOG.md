@@ -1,0 +1,21 @@
+# Changelog
+
+## 0.1.0 — 2026-12-26
+
+- First Android build of the SassKraft companion (Kotlin + Compose, offline, zero cost).
+- Foreground service (`mediaPlayback`) with a mute action in the notification.
+- Triggers in v1: battery low, battery full, charger plugged in, and a manual "Say something".
+- Battery triggers are edge-detected from `ACTION_BATTERY_CHANGED` (`domain/BatterySignal.kt`),
+  because some OEM builds never send `ACTION_BATTERY_LOW`.
+- 30 bundled lines across four pools (`battery_low` 8, `battery_full` 6, `charging_started` 6,
+  `manual` 10) in `assets/sass_library.json` with tones.
+- Engine: per-pool and global cooldowns, no-repeat-until-exhausted, quiet hours (22:00–07:00,
+  editable), mute.
+- "Allow background running" button asks the system to exempt the app from battery
+  optimization, so the companion survives aggressive battery managers.
+- Voice: platform TextToSpeech, preferring an installed offline English voice.
+  `VoiceEngine` interface leaves the seam for pre-rendered clips later.
+- Consumes the shared `kraft-foundation` (kraft-ui + kraft-core), standard 1.0.0.
+- Verified on a Realme RMX3998 (Android 16): all triggers, quiet hours, mute action,
+  background exemption, signed release APK (1.1 MB).
+- Release signed with SassKraft's own release keystore (not committed).

@@ -1,0 +1,77 @@
+/*
+ * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Kedhar Sairam
+ */
+package com.kraft.sasskraft
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.activity.viewModels
+import androidx.core.content.ContextCompat
+import com.kraft.sasskraft.presentation.MainScreen
+import com.kraft.sasskraft.presentation.MainViewModel
+import com.kraft.sasskraft.ui.theme.SassKraftTheme
+
+class MainActivity : ComponentActivity() {
+    private val viewModel: MainViewModel by viewModels()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            val state by viewModel.uiState.collectAsState()
+            val notificationPermission =
+                rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+            LaunchedEffect(Unit) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    val granted = ContextCompat.checkSelfPermission(
+                        this@MainActivity,
+                        Manifest.permission.POST_NOTIFICATIONS,
+                    ) == PackageManager.PERMISSION_GRANTED
+                    if (!granted) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
+
+            SassKraftTheme {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background,
+                ) {
+                    MainScreen(
+                        state = state,
+                        onToggleMute = viewModel::setMuted,
+                        onSaySomething = viewModel::saySomething,
+                        onStart = viewModel::startCompanion,
+                        onStop = viewModel::stopCompanion,
+                        onQuietEnabled = viewModel::setQuietHoursEnabled,
+                        onQuietStart = viewModel::setQuietStart,
+                        onQuietEnd = viewModel::setQuietEnd,
+                        onAllowBackground = viewModel::requestBatteryExemption,
+                        modifier = Modifier.safeDrawingPadding(),
+                    )
+                }
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        viewModel.refreshBatteryExemption()
+    }
+}

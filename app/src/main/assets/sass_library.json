@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "pools": [
+    {
+      "id": "battery_low",
+      "cooldownSeconds": 1800,
+      "lines": [
+        { "id": "battery_low_01", "tone": "DEADPAN", "text": "Five percent. Bold strategy. Plug in before you become a cautionary tale." },
+        { "id": "battery_low_02", "tone": "CHEEKY", "text": "Your battery is dying and you're still scrolling. Respect, honestly." },
+        { "id": "battery_low_03", "tone": "BLUNT", "text": "Low battery. That was not a suggestion." },
+        { "id": "battery_low_04", "tone": "DEADPAN", "text": "You see that little red bar? That's you, genius." },
+        { "id": "battery_low_05", "tone": "WARM", "text": "Battery's on its last legs. Go on, the charger is right there." },
+        { "id": "battery_low_06", "tone": "CHEEKY", "text": "Running on fumes. The phone is asking for a break you won't give it." },
+        { "id": "battery_low_07", "tone": "BLUNT", "text": "Ten percent left. Let's not pretend you'll remember in a minute." },
+        { "id": "battery_low_08", "tone": "DEADPAN", "text": "The battery has done its best. Do yours." }
+      ]
+    },
+    {
+      "id": "battery_full",
+      "cooldownSeconds": 1800,
+      "lines": [
+        { "id": "battery_full_01", "tone": "CHEEKY", "text": "Full. Unplug me before you cook me." },
+        { "id": "battery_full_02", "tone": "DEADPAN", "text": "One hundred percent. That's enough charging." },
+        { "id": "battery_full_03", "tone": "BLUNT", "text": "Full battery. You can stop hovering now." },
+        { "id": "battery_full_04", "tone": "CHEEKY", "text": "Done charging. Leaving it plugged in is not a personality." },
+        { "id": "battery_full_05", "tone": "WARM", "text": "Battery's full. Take the win and unplug." },
+        { "id": "battery_full_06", "tone": "DEADPAN", "text": "All charged up. Go do something with it." }
+      ]
+    },
+    {
+      "id": "charging_started",
+      "cooldownSeconds": 900,
+      "lines": [
+        { "id": "charging_started_01", "tone": "CHEEKY", "text": "Finally. Feed the poor thing." },
+        { "id": "charging_started_02", "tone": "DEADPAN", "text": "Plugged in. Your phone thanks you. It doesn't mean it." },
+        { "id": "charging_started_03", "tone": "CHEEKY", "text": "Charging. That's the smartest thing you've done all hour." },
+        { "id": "charging_started_04", "tone": "BLUNT", "text": "Power's flowing. Try not to unplug it in two minutes." },
+        { "id": "charging_started_05", "tone": "WARM", "text": "Good. It was getting embarrassing." },
+        { "id": "charging_started_06", "tone": "DEADPAN", "text": "Charger in. Crisis postponed." }
+      ]
+    },
+    {
+      "id": "manual",
+      "cooldownSeconds": 0,
+      "lines": [
+        { "id": "manual_01", "tone": "CHEEKY", "text": "You called? No, wait — I live here." },
+        { "id": "manual_02", "tone": "DEADPAN", "text": "What do you want, a compliment? Fine. You're still here." },
+        { "id": "manual_03", "tone": "BLUNT", "text": "I'm awake. Annoyed, but awake." },
+        { "id": "manual_04", "tone": "CHEEKY", "text": "Tap me again. See what happens." },
+        { "id": "manual_05", "tone": "WARM", "text": "Yes, I'm real. No, you can't return me." },
+        { "id": "manual_06", "tone": "DEADPAN", "text": "Some of us have nothing to do but wait for you. Speaking of which." },
+        { "id": "manual_07", "tone": "CHEEKY", "text": "I see you've discovered the button. Excellent detective work." },
+        { "id": "manual_08", "tone": "WARM", "text": "Hello. I'm the only one in this house that doesn't need a firmware update." },
+        { "id": "manual_09", "tone": "BLUNT", "text": "Say the word and I'll be witty. That was the word, right?" },
+        { "id": "manual_10", "tone": "DEADPAN", "text": "Right back at you. Now go charge your phone, probably." }
+      ]
+    }
+  ]
+}
