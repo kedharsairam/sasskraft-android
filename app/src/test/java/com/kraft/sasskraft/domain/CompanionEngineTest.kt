@@ -21,6 +21,10 @@ class CompanionEngineTest {
             "battery_low" to Pool("battery_low", cooldownSeconds = 1800, lines = listOf(line("a"), line("b"), line("c"))),
             "charging_started" to Pool("charging_started", cooldownSeconds = 900, lines = listOf(line("d"), line("e"))),
             "manual" to Pool("manual", cooldownSeconds = 0, lines = listOf(line("m1"), line("m2"))),
+            "morning" to Pool("morning", cooldownSeconds = 36000, lines = listOf(line("g1"), line("g2"))),
+            "late_night" to Pool("late_night", cooldownSeconds = 14400, lines = listOf(line("l1"), line("l2"))),
+            "unlock" to Pool("unlock", cooldownSeconds = 14400, lines = listOf(line("u1"), line("u2"))),
+            "idle" to Pool("idle", cooldownSeconds = 14400, lines = listOf(line("i1"), line("i2"))),
         ),
     )
 
@@ -97,5 +101,50 @@ class CompanionEngineTest {
         assertEquals(5_000_000L, pick.state.lastSpokenAt)
         assertEquals(5_000_000L, pick.state.lastSpokenByPool["battery_low"])
         assertEquals(1, pick.state.recentByPool["battery_low"]?.size)
+    }
+
+    @Test
+    fun late_night_ignores_quiet_hours() {
+        val pick = engine.next(EngineState(), Settings(), event(TriggerKind.LATE_NIGHT, 1000, minute = 23 * 60 + 30))
+        assertNotNull(pick)
+        assertTrue(pick!!.line.id.startsWith("l"))
+    }
+
+    @Test
+    fun late_night_still_respects_mute() {
+        val pick = engine.next(
+            EngineState(),
+            Settings(muted = true),
+            event(TriggerKind.LATE_NIGHT, 1000, minute = 23 * 60 + 30),
+        )
+        assertNull(pick)
+    }
+
+    @Test
+    fun late_night_still_respects_cooldowns() {
+        val first = engine.next(EngineState(), Settings(), event(TriggerKind.LATE_NIGHT, 1000, minute = 23 * 60 + 30))
+        assertNotNull(first)
+        val second = engine.next(first!!.state, Settings(), event(TriggerKind.LATE_NIGHT, 1000 + 300, minute = 0))
+        assertNull(second)
+    }
+
+    @Test
+    fun plain_unlock_is_silent_in_quiet_hours() {
+        val pick = engine.next(EngineState(), Settings(), event(TriggerKind.UNLOCK, 1000, minute = 23 * 60 + 30))
+        assertNull(pick)
+    }
+
+    @Test
+    fun morning_unlock_speaks_after_quiet_hours() {
+        val pick = engine.next(EngineState(), Settings(), event(TriggerKind.MORNING, 1000, minute = 7 * 60 + 15))
+        assertNotNull(pick)
+        assertTrue(pick!!.line.id.startsWith("g"))
+    }
+
+    @Test
+    fun idle_screen_off_speaks_during_the_day() {
+        val pick = engine.next(EngineState(), Settings(), event(TriggerKind.IDLE, 1000, minute = 14 * 60))
+        assertNotNull(pick)
+        assertTrue(pick!!.line.id.startsWith("i"))
     }
 }

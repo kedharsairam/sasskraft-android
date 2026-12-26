@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.2.0 — 2026-12-26
+
+- Four new triggers: morning unlock (05:00–10:59), late-night unlock (23:00–04:59,
+  overrides quiet hours but not mute), plain unlock, and screen-off idle.
+- Four new pools (62 lines total, 8 pools): `morning` 8, `late_night` 8, `unlock` 8,
+  `idle` 8.
+- `Tone` now changes the voice: each tone carries pitch and rate offsets, applied by
+  `AndroidTtsEngine` (`DEADPAN` neutral, `CHEEKY` higher/faster, `WARM` lower/slower,
+  `BLUNT` lower/faster).
+- `TriggerKind` gained `exemptFromQuietHours`; `LATE_NIGHT` uses it.
+- Fixed `ACTION_USER_PRESENT` delivery: the screen/unlock receiver is registered
+  `RECEIVER_EXPORTED` because SystemUI (not system_server) sends it.
+- Tests 17 → 33 (`ToneTest`, `UnlockSignalTest`, `LibraryAssetTest`, six new engine
+  cases).
+- README screenshot and badge links.
+
 ## 0.1.0 — 2026-12-26
 
 - First Android build of the SassKraft companion (Kotlin + Compose, offline, zero cost).

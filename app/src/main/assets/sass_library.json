@@ -40,6 +40,62 @@
       ]
     },
     {
+      "id": "morning",
+      "cooldownSeconds": 36000,
+      "lines": [
+        { "id": "morning_01", "tone": "CHEEKY", "text": "Morning. You look like you slept in a phone charger." },
+        { "id": "morning_02", "tone": "DEADPAN", "text": "You're awake. The bar was on the floor and you cleared it." },
+        { "id": "morning_03", "tone": "BLUNT", "text": "Up. Coffee, water, or both. Move." },
+        { "id": "morning_04", "tone": "WARM", "text": "Good morning. Let's not peak before noon." },
+        { "id": "morning_05", "tone": "CHEEKY", "text": "First unlock of the day. What's the plan, champion?" },
+        { "id": "morning_06", "tone": "DEADPAN", "text": "You checked your phone before your plans. Bold." },
+        { "id": "morning_07", "tone": "BLUNT", "text": "Eyes open. Brain optional for the next ten minutes." },
+        { "id": "morning_08", "tone": "WARM", "text": "New day, same phone, better attitude. Go." }
+      ]
+    },
+    {
+      "id": "late_night",
+      "cooldownSeconds": 14400,
+      "lines": [
+        { "id": "late_night_01", "tone": "BLUNT", "text": "It's past midnight. The scroll will still be here tomorrow." },
+        { "id": "late_night_02", "tone": "DEADPAN", "text": "We both know you should be asleep. I'm just the messenger." },
+        { "id": "late_night_03", "tone": "CHEEKY", "text": "Still awake? The phone is judging you. Lovingly." },
+        { "id": "late_night_04", "tone": "BLUNT", "text": "Put it down. Sleep is not a suggestion." },
+        { "id": "late_night_05", "tone": "DEADPAN", "text": "Midnight scrolling. A classic. Go to bed." },
+        { "id": "late_night_06", "tone": "WARM", "text": "Hey. Whatever it is, it can wait until morning. Good night." },
+        { "id": "late_night_07", "tone": "CHEEKY", "text": "I'm a phone. Even I think you should sleep." },
+        { "id": "late_night_08", "tone": "BLUNT", "text": "Nothing good happens on your phone after midnight. Including this." }
+      ]
+    },
+    {
+      "id": "unlock",
+      "cooldownSeconds": 14400,
+      "lines": [
+        { "id": "unlock_01", "tone": "CHEEKY", "text": "You're back. Miss me?" },
+        { "id": "unlock_02", "tone": "DEADPAN", "text": "Oh good, you're still alive." },
+        { "id": "unlock_03", "tone": "BLUNT", "text": "Unlocked again. Is it important, or is it just a habit?" },
+        { "id": "unlock_04", "tone": "CHEEKY", "text": "Look who remembered the password." },
+        { "id": "unlock_05", "tone": "WARM", "text": "Hey. Nice to see you." },
+        { "id": "unlock_06", "tone": "DEADPAN", "text": "We do this a lot, you and I." },
+        { "id": "unlock_07", "tone": "BLUNT", "text": "Whatever you're about to open, you probably opened it ten minutes ago." },
+        { "id": "unlock_08", "tone": "CHEEKY", "text": "Welcome back to the little glowing rectangle." }
+      ]
+    },
+    {
+      "id": "idle",
+      "cooldownSeconds": 14400,
+      "lines": [
+        { "id": "idle_01", "tone": "BLUNT", "text": "Screen off. Now would be a good time to actually do the thing." },
+        { "id": "idle_02", "tone": "DEADPAN", "text": "Putting it down. Mature." },
+        { "id": "idle_03", "tone": "CHEEKY", "text": "Ooh, leaving already?" },
+        { "id": "idle_04", "tone": "BLUNT", "text": "Good. It'll still be here when you get back." },
+        { "id": "idle_05", "tone": "WARM", "text": "Rest your eyes. The internet survives without you." },
+        { "id": "idle_06", "tone": "DEADPAN", "text": "Screen off. Life: two points." },
+        { "id": "idle_07", "tone": "CHEEKY", "text": "Bye then. I'll keep an eye on the battery." },
+        { "id": "idle_08", "tone": "BLUNT", "text": "Put it down and walk away. That's the whole trick." }
+      ]
+    },
+    {
       "id": "manual",
       "cooldownSeconds": 0,
       "lines": [

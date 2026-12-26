@@ -100,6 +100,13 @@ class AndroidTtsEngine(context: Context) : VoiceEngine {
         val deferred = CompletableDeferred<Boolean>()
         pending = deferred
         try {
+            // The tone is the only thing that makes a deadpan line and a cheeky one sound
+            // different through one system voice: small, deliberate pitch / rate offsets.
+            runCatching {
+                instance.setPitch(tone.pitch)
+                instance.setSpeechRate(tone.rate)
+            }
+            Log.i(TAG, "speak tone=${tone.name} pitch=${tone.pitch} rate=${tone.rate}")
             val id = "sass-${System.nanoTime()}"
             val result = instance.speak(text, TextToSpeech.QUEUE_FLUSH, null, id)
             if (result != TextToSpeech.SUCCESS) {

@@ -27,10 +27,11 @@ import com.kraft.sasskraft.data.voice.VoiceEngine
 import com.kraft.sasskraft.data.voice.VoiceEngines
 import com.kraft.sasskraft.domain.BatteryReading
 import com.kraft.sasskraft.domain.CompanionEngine
-import com.kraft.sasskraft.domain.batteryTrigger
 import com.kraft.sasskraft.domain.SassLibrary
 import com.kraft.sasskraft.domain.TriggerEvent
 import com.kraft.sasskraft.domain.TriggerKind
+import com.kraft.sasskraft.domain.batteryTrigger
+import com.kraft.sasskraft.domain.unlockTrigger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -40,9 +41,9 @@ import kotlinx.coroutines.launch
 import java.util.Calendar
 
 /**
- * The companion's body on Android: a foreground service that listens for battery /
- * charging broadcasts, asks the [CompanionEngine] whether to say anything, and speaks
- * the line through the [VoiceEngine].
+ * The companion's body on Android: a foreground service that listens for battery,
+ * charging, screen and unlock broadcasts, asks the [CompanionEngine] whether to say
+ * anything, and speaks the line through the [VoiceEngine].
  *
  * All mutable state lives inside the service instance. The engine is stateless; what
  * it remembers is persisted in [SassStore], so a restart resumes cleanly.
@@ -76,6 +77,20 @@ class CompanionService : Service() {
                 Intent.ACTION_BATTERY_LOW -> emit(TriggerKind.BATTERY_LOW)
                 Intent.ACTION_POWER_CONNECTED -> emit(TriggerKind.CHARGING_STARTED)
                 Intent.ACTION_BATTERY_CHANGED -> onBatteryChanged(intent)
+            }
+        }
+    }
+
+    /**
+     * Screen and lock events. ACTION_USER_PRESENT fires when the keyguard is dismissed,
+     * so unlock is classified by the clock ([unlockTrigger]): morning, late night, or a
+     * plain unlock. ACTION_SCREEN_OFF is the "put it down" idle trigger.
+     */
+    private val deviceReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                Intent.ACTION_USER_PRESENT -> emit(unlockTrigger(minuteOfDayNow()))
+                Intent.ACTION_SCREEN_OFF -> emit(TriggerKind.IDLE)
             }
         }
     }
@@ -120,6 +135,18 @@ class CompanionService : Service() {
             },
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
+        ContextCompat.registerReceiver(
+            this,
+            deviceReceiver,
+            IntentFilter().apply {
+                addAction(Intent.ACTION_USER_PRESENT)
+                addAction(Intent.ACTION_SCREEN_OFF)
+            },
+            // EXPORTED, not NOT_EXPORTED: SystemUI (a separate uid) sends USER_PRESENT, so an
+            // unexported filter never sees it. Both actions are protected system broadcasts,
+            // so no third-party app can spoof them.
+            ContextCompat.RECEIVER_EXPORTED,
+        )
         scope.launch {
             store.settings.collect { settings ->
                 muted = settings.muted
@@ -150,6 +177,7 @@ class CompanionService : Service() {
 
     override fun onDestroy() {
         runCatching { unregisterReceiver(batteryReceiver) }
+        runCatching { unregisterReceiver(deviceReceiver) }
         scope.cancel()
         voice.shutdown()
         getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID)
@@ -157,11 +185,17 @@ class CompanionService : Service() {
     }
 
     private fun emit(kind: TriggerKind) {
-        val now = System.currentTimeMillis()
-        val cal = Calendar.getInstance()
-        val minuteOfDay = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
-        val event = TriggerEvent(kind = kind, atMillis = now, minuteOfDay = minuteOfDay)
+        val event = TriggerEvent(
+            kind = kind,
+            atMillis = System.currentTimeMillis(),
+            minuteOfDay = minuteOfDayNow(),
+        )
         scope.launch { handle(event) }
+    }
+
+    private fun minuteOfDayNow(): Int {
+        val cal = Calendar.getInstance()
+        return cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
     }
 
     private suspend fun handle(event: TriggerEvent) {

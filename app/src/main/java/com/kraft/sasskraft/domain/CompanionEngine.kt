@@ -25,7 +25,7 @@ class CompanionEngine(
 
         if (!event.kind.bypassesGates) {
             if (settings.muted) return null
-            if (settings.isQuietAt(event.minuteOfDay)) return null
+            if (!event.kind.exemptFromQuietHours && settings.isQuietAt(event.minuteOfDay)) return null
             if (event.atMillis - state.lastSpokenAt < settings.globalCooldownSeconds * 1000L) return null
             val lastPool = state.lastSpokenByPool[pool.id]
             if (lastPool != null && event.atMillis - lastPool < pool.cooldownSeconds * 1000L) return null

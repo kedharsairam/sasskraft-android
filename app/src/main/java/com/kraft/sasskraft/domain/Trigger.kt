@@ -7,14 +7,25 @@ package com.kraft.sasskraft.domain
 /**
  * What happened.
  *
- * Adding a trigger later (idle, unlock, late night) means one new value here and a
- * matching pool in the library — nothing else in the engine changes. [poolId] is the
- * bridge between the two.
+ * Adding a trigger later means one new value here and a matching pool in the library —
+ * nothing else in the engine changes. [poolId] is the bridge between the two.
+ *
+ * [bypassesGates] skips mute, quiet hours and every cooldown (the manual button).
+ * [exemptFromQuietHours] skips only the quiet-hours window — the late-night nudge is
+ * pointless if quiet hours swallow it; mute still silences it.
  */
-enum class TriggerKind(val poolId: String, val bypassesGates: Boolean = false) {
+enum class TriggerKind(
+    val poolId: String,
+    val bypassesGates: Boolean = false,
+    val exemptFromQuietHours: Boolean = false,
+) {
     BATTERY_LOW("battery_low"),
     BATTERY_FULL("battery_full"),
     CHARGING_STARTED("charging_started"),
+    MORNING("morning"),
+    LATE_NIGHT("late_night", exemptFromQuietHours = true),
+    UNLOCK("unlock"),
+    IDLE("idle"),
 
     /** The user tapped "Say something": speaks even when muted or in quiet hours. */
     MANUAL("manual", bypassesGates = true),
