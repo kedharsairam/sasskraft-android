@@ -91,5 +91,6 @@ Realme RMX3998 / Android 16 (API 36), 2026-12-26:
 - Notification **Mute** action toggled mute; the background exemption dialog was granted and confirmed in `dumpsys deviceidle whitelist`.
 - Screen off fired `idle` and spoke with the BLUNT pitch/rate offsets applied.
 - Unlock fired `unlock` after `wm dismiss-keyguard` (USER_PRESENT from SystemUI).
-- Morning and late-night classification is unit-tested (`UnlockSignalTest`, `CompanionEngineTest`); live device runs for those two need an attended unlock after the keyguard bouncer.
-- The signed release APK (R8, 1.1 MB) installed and spoke.
+- Late-night unlock at 23:53 (inside quiet hours) fired `late_night` and spoke `late_night_02`.
+- Morning unlock at 07:15 fired `morning` and spoke `morning_06`.
+- The signed 0.2.0 release APK (R8, 1.1 MB) installed on the phone: notification permission granted, background exemption granted, companion running and speaking.

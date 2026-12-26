@@ -2,6 +2,10 @@
 
 ## 0.2.0 — 2026-12-26
 
+- Verified on a Realme RMX3998 (Android 16): screen-off idle, unlock, late-night unlock
+  (quiet hours overridden), morning unlock; signed release APK installed with the
+  companion running (33 tests, kraft-lint 0 errors).
+
 - Four new triggers: morning unlock (05:00–10:59), late-night unlock (23:00–04:59,
   overrides quiet hours but not mute), plain unlock, and screen-off idle.
 - Four new pools (62 lines total, 8 pools): `morning` 8, `late_night` 8, `unlock` 8,
