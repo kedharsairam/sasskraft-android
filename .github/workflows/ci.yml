@@ -24,10 +24,6 @@ jobs:
         with:
           repository: kedharsairam/kraft-foundation
           path: kraft-foundation
-          # kraft-foundation is private again (was public 2026-10-08 -> private 2026-12-20);
-          # GITHUB_TOKEN cannot read another repo, so this is a read-only deploy key
-          # added to kraft-foundation for this workflow only.
-          ssh-key: ${{ secrets.KRAFT_FOUNDATION_DEPLOY_KEY }}
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
