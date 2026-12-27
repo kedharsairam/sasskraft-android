@@ -52,10 +52,8 @@ import com.kraft.sasskraft.domain.unlockTrigger
 import com.kraft.sasskraft.domain.withinScheduleGrace
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -87,6 +85,7 @@ class CompanionService : Service() {
         const val ACTION_TEST_VOICE = "com.kraft.sasskraft.action.TEST_VOICE"
         const val ACTION_TEST_SYSTEM_VOICE = "com.kraft.sasskraft.action.TEST_SYSTEM_VOICE"
         const val ACTION_SCHEDULE_TICK = "com.kraft.sasskraft.action.SCHEDULE_TICK"
+        const val ACTION_PAUSE_REFRESH = "com.kraft.sasskraft.action.PAUSE_REFRESH"
         const val EXTRA_SCHEDULE_KIND = "schedule_kind"
 
         private const val TAG = "SassKraftService"
@@ -98,6 +97,7 @@ class CompanionService : Service() {
         private const val HEADPHONE_UNPLUGGED = 0
         private const val HEADPHONE_PLUGGED = 1
         private const val SCHEDULE_REQUEST_BASE = 1000
+        private const val PAUSE_REFRESH_REQUEST_CODE = 2000
 
         fun intent(context: Context, action: String? = null): Intent =
             Intent(context, CompanionService::class.java).apply {
@@ -114,7 +114,6 @@ class CompanionService : Service() {
     private var settings = Settings()
     private var lastReading: BatteryReading? = null
     private var headsetPlugged: Boolean? = null
-    private var pauseRefreshJob: Job? = null
 
     private val audioManager: AudioManager? by lazy { getSystemService(AudioManager::class.java) }
     private val focusRequest: AudioFocusRequest by lazy {
@@ -149,17 +148,20 @@ class CompanionService : Service() {
     private val deviceReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
-                Intent.ACTION_USER_PRESENT -> scope.launch {
-                    val current = store.settings.first()
-                    emit(
-                        unlockTrigger(
-                            minuteOfDay = minuteOfDayNow(),
-                            morningStartMinute = current.morningStartMinuteOfDay,
-                            morningEndMinute = current.morningEndMinuteOfDay,
-                            lateNightStartMinute = current.lateNightStartMinuteOfDay,
-                            lateNightEndMinute = current.lateNightEndMinuteOfDay,
+                Intent.ACTION_USER_PRESENT -> {
+                    refreshExpiredPause()
+                    scope.launch {
+                        val current = store.settings.first()
+                        emit(
+                            unlockTrigger(
+                                minuteOfDay = minuteOfDayNow(),
+                                morningStartMinute = current.morningStartMinuteOfDay,
+                                morningEndMinute = current.morningEndMinuteOfDay,
+                                lateNightStartMinute = current.lateNightStartMinuteOfDay,
+                                lateNightEndMinute = current.lateNightEndMinuteOfDay,
+                            )
                         )
-                    )
+                    }
                 }
                 Intent.ACTION_SCREEN_OFF -> emit(TriggerKind.IDLE)
                 Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED -> scheduleAlarms()
@@ -301,6 +303,11 @@ class CompanionService : Service() {
             ACTION_TEST_VOICE -> scope.launch { previewVoice(useClipWhenOn = true) }
             ACTION_TEST_SYSTEM_VOICE -> scope.launch { previewVoice(useClipWhenOn = false) }
             ACTION_SCHEDULE_TICK -> scope.launch { handleScheduleTick(intent.getStringExtra(EXTRA_SCHEDULE_KIND)) }
+            ACTION_PAUSE_REFRESH -> {
+                Log.i(TAG, "pause refresh fired")
+                if (inForeground) refreshNotification()
+                requestTileRefresh()
+            }
         }
         return START_STICKY
     }
@@ -311,7 +318,7 @@ class CompanionService : Service() {
         runCatching { unregisterReceiver(batteryReceiver) }
         runCatching { unregisterReceiver(deviceReceiver) }
         runCatching { unregisterReceiver(headsetReceiver) }
-        pauseRefreshJob?.cancel()
+        runCatching { getSystemService(AlarmManager::class.java)?.cancel(pauseRefreshPendingIntent()) }
         scope.cancel()
         voice.shutdown()
         getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID)
@@ -322,10 +329,12 @@ class CompanionService : Service() {
         // On Android 14+ the companion declares itself specialUse: Android 15 forbids
         // BOOT_COMPLETED from starting a mediaPlayback foreground service, and the boot
         // receiver must be able to resume the companion. Short lines still play fine.
-        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-        } else {
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+        val type = when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE ->
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ->
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+            else -> 0
         }
         ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(), type)
     }
@@ -460,16 +469,38 @@ class CompanionService : Service() {
     )
 
     private fun schedulePauseRefresh(current: Settings) {
-        pauseRefreshJob?.cancel()
+        val manager = getSystemService(AlarmManager::class.java) ?: return
+        val pending = pauseRefreshPendingIntent()
         val until = current.pausedUntilMillis
-        val now = System.currentTimeMillis()
-        if (until <= now) return
-        pauseRefreshJob = scope.launch {
-            delay(until - now + 250L)
-            if (inForeground) refreshNotification()
-            requestTileRefresh()
+        if (until <= System.currentTimeMillis()) {
+            manager.cancel(pending)
+            return
         }
+        // An alarm rather than a coroutine delay: a Handler delay only counts awake time, so
+        // a one-hour snooze would flip the notification long after it expired if the phone slept.
+        manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, until + 250L, pending)
+        Log.i(TAG, "pause refresh at $until")
     }
+
+    /**
+     * If a pause or snooze ran out while the phone slept, the expiry alarm may still be
+     * waiting out its Doze window; refresh as soon as the user unlocks so the notification
+     * and tile never show a stale "Resume".
+     */
+    private fun refreshExpiredPause() {
+        val until = settings.pausedUntilMillis
+        if (until == 0L || until > System.currentTimeMillis()) return
+        if (inForeground) refreshNotification()
+        schedulePauseRefresh(settings)
+        requestTileRefresh()
+    }
+
+    private fun pauseRefreshPendingIntent(): PendingIntent = PendingIntent.getService(
+        this,
+        PAUSE_REFRESH_REQUEST_CODE,
+        intent(this, ACTION_PAUSE_REFRESH),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
 
     private fun requestTileRefresh() {
         runCatching {

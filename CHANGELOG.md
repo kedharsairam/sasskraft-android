@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.4.1 — 2026-12-27
+
+- **Snooze / pause expiry survives Doze** — the notification and tile refresh at the end of
+  a pause or snooze is now an `AlarmManager.setAndAllowWhileIdle` alarm
+  (`ACTION_PAUSE_REFRESH`) instead of a coroutine `delay`, which only counts awake time.
+  A one-hour snooze on a sleeping phone used to leave the notification on "Resume" long
+  after the pause had expired; the alarm re-renders it. Because Doze may flex
+  `setAndAllowWhileIdle` by a few minutes, unlock (`ACTION_USER_PRESENT`) also clears an
+  expired pause immediately. Cancelled in `onDestroy` and when the pause is cleared.
+- **Themed icon** — the adaptive icon gains a `<monochrome>` layer
+  (`drawable/ic_launcher_monochrome.xml`) so Android 13+ themed icons follow the wallpaper.
+- **compileSdk 37.1** — `compileSdkMinor = 1` (minor SDK version supported by AGP 9.x).
+- **Lint cleanup** — `InlinedApi` on the `mediaPlayback` foreground service type (now
+  guarded to API 29+), `Uri.parse` → `toUri()`, and the unused `background_exempt` string
+  removed. Remaining lint warnings are dependency-version notices and the deliberate
+  battery-optimization exemption.
+- Version 0.4.1 / versionCode 5.
+
 ## 0.4.0 — 2026-12-27
 
 - **Boot auto-start** — `BootReceiver` resumes the companion after a reboot, but only when

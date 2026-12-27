@@ -30,7 +30,6 @@
     <string name="status_stopped">Companion is stopped.</string>
     <string name="automation_note">Battery low, full or hot, charger in and out, headset in and out, unlock, morning, late night, screen-off and daily schedule events wake her up.</string>
     <string name="background_label">Background</string>
-    <string name="background_exempt">Exempt from battery optimization. The phone will leave the companion alone.</string>
     <string name="background_hint">Your phone\'s battery manager can stop the companion while it sleeps. Allow background running to keep the battery triggers alive.</string>
     <string name="allow_background">Allow background running</string>
     <string name="triggers_label">Triggers</string>

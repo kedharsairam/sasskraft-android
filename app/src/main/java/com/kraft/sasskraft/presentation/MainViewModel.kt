@@ -7,11 +7,11 @@ package com.kraft.sasskraft.presentation
 import android.app.Application
 import android.content.ComponentName
 import android.content.Intent
-import android.net.Uri
 import android.os.PowerManager
 import android.provider.Settings as AndroidSettings
 import android.service.quicksettings.TileService
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.kraft.sasskraft.data.SassStore
@@ -206,7 +206,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun requestBatteryExemption() {
         val direct = Intent(
             AndroidSettings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-            Uri.parse("package:${app.packageName}"),
+            "package:${app.packageName}".toUri(),
         ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val fallback = Intent(AndroidSettings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

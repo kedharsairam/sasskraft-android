@@ -128,7 +128,7 @@ Built on the shared [kraft-foundation](https://github.com/kedharsairam/kraft-fou
 
 ## Build & install
 
-Requires JDK 21 + Android SDK (compileSdk 37, minSdk 26). `local.properties` must point at the SDK.
+Requires JDK 21 + Android SDK (compileSdk 37.1, minSdk 26). `local.properties` must point at the SDK.
 
 ```bash
 ./gradlew testDebugUnitTest      # 88 domain unit tests
@@ -145,6 +145,8 @@ Pushing a `vX.Y.Z` tag runs `.github/workflows/release.yml`: checks the tag matc
 ## Verified on device
 
 Realme RMX3998 / Android 16 (API 36):
+
+- 0.4.1 (2026-12-27): installed in place over 0.4.0. Pause/snooze armed the `ACTION_PAUSE_REFRESH` alarm (visible in `dumpsys alarm`) at the pause end; with the screen off the alarm fired while the device was sleeping and the notification flipped from **Resume** back to **Snooze 1h**; the alarm can arrive up to ~2 minutes after its target (inexact `setAndAllowWhileIdle` window), so an unlock also clears an expired pause immediately (`ACTION_USER_PRESENT` → `refreshExpiredPause`). With the device awake, the alarm fired 2 minutes later on its window edge, logged `pause refresh fired`, and the notification flipped to Snooze 1h. The adaptive icon in the APK carries the `<monochrome>` layer. Quiet-hours end restored to 07:00 and the other defaults re-checked after the test.
 
 - 0.2.0 (2026-12-26): battery low, battery full and charging started fired and spoke via `adb shell cmd battery` simulation; quiet hours blocked battery low and charging inside 22:00–07:00 and let battery low through at noon; notification Mute action toggled mute; background exemption granted; screen off fired `idle`; unlock fired `unlock` after `wm dismiss-keyguard`; late-night unlock at 23:53 fired `late_night`; morning unlock at 07:15 fired `morning`; signed 0.2.0 release APK installed and speaking.
 - 0.3.0 (2026-12-26): shipped with clips, pause/snooze, windows.
