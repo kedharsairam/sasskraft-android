@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.2 — 2026-12-27
+
+- **Dependency refresh** — Kotlin 2.5.0 (Android + Compose + serialization plugins),
+  Compose BOM 2026.12.00, core-ktx 1.20.0, lifecycle 2.11.1, activity-compose 1.13.1,
+  datastore-preferences 1.3.0, kotlinx-serialization-json 1.13.0, and the androidTest
+  libraries (junit 1.3.0, runner 1.7.0). Needs the compileSdk 37.1 bump from 0.4.1.
+  Only the two accepted lint warnings remain (battery-optimization exemption,
+  `mipmap-anydpi-v26` folder).
+- Version 0.4.2 / versionCode 6.
+
 ## 0.4.1 — 2026-12-27
 
 - **Snooze / pause expiry survives Doze** — the notification and tile refresh at the end of
