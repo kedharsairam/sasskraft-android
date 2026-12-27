@@ -19,6 +19,10 @@
     <!-- Boot permission: resume the companion after a reboot, but only when the user had
          left it switched on. Without this a restart silently loses every trigger. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Network state permission: lets the connectivity callback notice the default network
+         switching to or from Wi-Fi so the Wi-Fi triggers can fire. It is not INTERNET — the
+         app still has no way to open a connection and stays fully offline. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <!-- Deliberately no INTERNET permission: the app never touches the network. -->
 

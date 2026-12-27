@@ -36,6 +36,20 @@ jobs:
       - name: Build debug APK
         run: ./gradlew assembleDebug --no-daemon
 
+      - name: Assert merged manifest stays offline (no INTERNET)
+        run: |
+          MANIFEST=$(find app/build/intermediates/merged_manifest/debug -name AndroidManifest.xml | head -1)
+          test -n "$MANIFEST" || { echo "::error::merged manifest not found"; exit 1; }
+          echo "checking $MANIFEST"
+          if grep -q 'android.permission.INTERNET' "$MANIFEST"; then
+            echo "::error::merged manifest declares INTERNET — SassKraft must stay offline"
+            exit 1
+          fi
+          if ! grep -q 'android.permission.ACCESS_NETWORK_STATE' "$MANIFEST"; then
+            echo "::error::merged manifest lost ACCESS_NETWORK_STATE (needed for the Wi-Fi triggers)"
+            exit 1
+          fi
+
       - name: Unit tests
         run: ./gradlew testDebugUnitTest --no-daemon
 

@@ -11,6 +11,7 @@ import com.kraft.sasskraft.domain.Pool
 import com.kraft.sasskraft.domain.SassLibrary
 import com.kraft.sasskraft.domain.SassLine
 import com.kraft.sasskraft.domain.Tone
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -32,6 +33,7 @@ private data class LineDto(
     val id: String,
     val text: String,
     val tone: String = "DEADPAN",
+    @SerialName("text_te") val textTe: String? = null,
 )
 
 /** Reads the bundled line library from assets and maps the wire format to the domain. */
@@ -47,7 +49,7 @@ class LibraryLoader(
                 val lines = p.lines.mapNotNull { l ->
                     val tone = Tone.entries.firstOrNull { it.name.equals(l.tone, ignoreCase = true) }
                         ?: return@mapNotNull null
-                    SassLine(id = l.id, text = l.text, tone = tone)
+                    SassLine(id = l.id, text = l.text, tone = tone, textTe = l.textTe)
                 }
                 if (lines.isEmpty()) null else Pool(id = p.id, cooldownSeconds = p.cooldownSeconds, lines = lines)
             }.associateBy { it.id }

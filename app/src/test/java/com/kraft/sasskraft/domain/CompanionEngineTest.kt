@@ -32,6 +32,13 @@ class CompanionEngineTest {
             "idle" to Pool("idle", cooldownSeconds = 14400, lines = listOf(line("i1"), line("i2"))),
             "scheduled_morning" to Pool("scheduled_morning", cooldownSeconds = 36000, lines = listOf(line("sm1"), line("sm2"))),
             "scheduled_night" to Pool("scheduled_night", cooldownSeconds = 36000, lines = listOf(line("sn1"), line("sn2"))),
+            "battery_critical" to Pool("battery_critical", cooldownSeconds = 300, lines = listOf(line("bc1"), line("bc2"))),
+            "storage_low" to Pool("storage_low", cooldownSeconds = 3600, lines = listOf(line("sl1"), line("sl2"))),
+            "wifi_connected" to Pool("wifi_connected", cooldownSeconds = 900, lines = listOf(line("wc1"), line("wc2"))),
+            "wifi_disconnected" to Pool("wifi_disconnected", cooldownSeconds = 900, lines = listOf(line("wd1"), line("wd2"))),
+            "bluetooth_connected" to Pool("bluetooth_connected", cooldownSeconds = 300, lines = listOf(line("bt1"), line("bt2"))),
+            "bluetooth_disconnected" to Pool("bluetooth_disconnected", cooldownSeconds = 300, lines = listOf(line("bd1"), line("bd2"))),
+            "screen_on_late" to Pool("screen_on_late", cooldownSeconds = 14400, lines = listOf(line("so1"), line("so2"))),
         ),
     )
 
@@ -317,5 +324,64 @@ class CompanionEngineTest {
         val settings = Settings(voice = VoiceProfile(persona = Persona.CHEEKY))
         val pick = toneEngine.next(EngineState(), settings, event(TriggerKind.MANUAL, 1000))
         assertNotNull(pick)
+    }
+
+    @Test
+    fun pool_cooldown_override_replaces_the_library_default() {
+        // battery_low ships with 1800 s; the user lowered it to 60 s.
+        val settings = Settings(
+            globalCooldownSeconds = 0,
+            poolCooldownSeconds = mapOf("battery_low" to 60),
+        )
+        val first = engine.next(EngineState(), settings, event(TriggerKind.BATTERY_LOW, 1000))!!
+        assertNull(engine.next(first.state, settings, event(TriggerKind.BATTERY_LOW, 1030)))
+        assertNotNull(engine.next(first.state, settings, event(TriggerKind.BATTERY_LOW, 1061)))
+    }
+
+    @Test
+    fun pool_cooldown_override_of_zero_disables_the_pool_cooldown() {
+        val settings = Settings(
+            globalCooldownSeconds = 0,
+            poolCooldownSeconds = mapOf("battery_low" to 0),
+        )
+        val first = engine.next(EngineState(), settings, event(TriggerKind.BATTERY_LOW, 1000))!!
+        assertNotNull(engine.next(first.state, settings, event(TriggerKind.BATTERY_LOW, 1001)))
+    }
+
+    @Test
+    fun screen_on_late_ignores_quiet_hours() {
+        val pick = engine.next(
+            EngineState(),
+            Settings(),
+            event(TriggerKind.SCREEN_ON_LATE, 1000, minute = 23 * 60 + 45),
+        )
+        assertNotNull(pick)
+    }
+
+    @Test
+    fun screen_on_late_still_respects_mute() {
+        val pick = engine.next(
+            EngineState(),
+            Settings(muted = true),
+            event(TriggerKind.SCREEN_ON_LATE, 1000, minute = 23 * 60 + 45),
+        )
+        assertNull(pick)
+    }
+
+    @Test
+    fun new_trigger_pools_speak_from_their_own_pool() {
+        for (kind in listOf(
+            TriggerKind.BATTERY_CRITICAL,
+            TriggerKind.STORAGE_LOW,
+            TriggerKind.WIFI_CONNECTED,
+            TriggerKind.WIFI_DISCONNECTED,
+            TriggerKind.BLUETOOTH_CONNECTED,
+            TriggerKind.BLUETOOTH_DISCONNECTED,
+        )) {
+            val pick = engine.next(EngineState(), Settings(), event(kind, 1000))
+            assertNotNull("${kind.name} should speak", pick)
+            val pool = library.pool(kind.poolId)!!
+            assertTrue("${kind.name} should speak from ${kind.poolId}", pool.lines.any { it.id == pick!!.line.id })
+        }
     }
 }

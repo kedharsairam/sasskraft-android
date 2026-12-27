@@ -4,7 +4,17 @@
  */
 package com.kraft.sasskraft.domain
 
+/** The three fixed snooze durations offered in the app (the notification keeps 1h). */
+const val SNOOZE_QUARTER_HOUR_MILLIS = 15 * 60 * 1000L
 const val SNOOZE_ONE_HOUR_MILLIS = 60 * 60 * 1000L
+const val SNOOZE_FOUR_HOURS_MILLIS = 4 * 60 * 60 * 1000L
+
+/** Every fixed snooze choice, shortest first. */
+val SNOOZE_DURATIONS: List<Long> = listOf(
+    SNOOZE_QUARTER_HOUR_MILLIS,
+    SNOOZE_ONE_HOUR_MILLIS,
+    SNOOZE_FOUR_HOURS_MILLIS,
+)
 
 /**
  * When a pause should end: the next time the clock reaches [untilMinuteOfDay].

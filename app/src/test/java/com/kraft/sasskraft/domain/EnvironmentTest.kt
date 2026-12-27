@@ -25,4 +25,12 @@ class EnvironmentTest {
     fun do_not_disturb_is_quiet_even_in_normal_mode() {
         assertTrue(isPhoneQuiet(SoundMode.NORMAL, dndActive = true))
     }
+
+    @Test
+    fun ringing_and_in_call_modes_are_call_modes() {
+        assertTrue(isCallMode(AudioMode.RINGING))
+        assertTrue(isCallMode(AudioMode.IN_CALL))
+        assertTrue(isCallMode(AudioMode.IN_COMMUNICATION))
+        assertFalse(isCallMode(AudioMode.NORMAL))
+    }
 }

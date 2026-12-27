@@ -15,8 +15,8 @@ android {
         applicationId = "com.kraft.sasskraft"
         minSdk = 26
         targetSdk = 37
-        versionCode = 6
-        versionName = "0.4.2"
+        versionCode = 7
+        versionName = "0.5.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -74,6 +74,14 @@ android {
         }
     }
 
+    testOptions {
+        unitTests {
+            // Robolectric tests for the service and receivers read the merged manifest,
+            // resources and assets, so they need the Android resources on the unit-test classpath.
+            isIncludeAndroidResources = true
+        }
+    }
+
     project.tasks.matching { it.name == "assembleRelease" }.configureEach {
         doFirst {
             if (!hasReleaseSigning) {
@@ -101,6 +109,7 @@ dependencies {
     implementation("com.kraft:kraft-core")
 
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.18.1")
     androidTestImplementation(platform("androidx.compose:compose-bom:2026.12.00"))
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-test-manifest")

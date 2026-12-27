@@ -29,6 +29,11 @@ data class Settings(
     val hotBatteryC: Float = DEFAULT_HOT_C,
     val scheduledMorningMinuteOfDay: Int = SCHEDULED_MORNING_MINUTE,
     val scheduledNightMinuteOfDay: Int = SCHEDULED_NIGHT_MINUTE,
+    /** Day masks (bit 0 = Monday … bit 6 = Sunday) for the two scheduled nudges. */
+    val scheduledMorningDays: Int = ALL_DAYS_MASK,
+    val scheduledNightDays: Int = ALL_DAYS_MASK,
+    /** Per-pool cooldown overrides in seconds; pools not listed use the library default. */
+    val poolCooldownSeconds: Map<String, Int> = emptyMap(),
     val voice: VoiceProfile = VoiceProfile(),
 ) {
     /** True when [minuteOfDay] (0..1439) falls inside the quiet window, wrapping midnight. */
@@ -42,4 +47,8 @@ data class Settings(
 
     /** False when the user switched this trigger's pool off in the app. */
     fun isPoolEnabled(poolId: String): Boolean = poolId !in disabledPools
+
+    /** The cooldown for [poolId]: the user's override if set, else the library's [defaultSeconds]. */
+    fun cooldownFor(poolId: String, defaultSeconds: Int): Int =
+        (poolCooldownSeconds[poolId] ?: defaultSeconds).coerceAtLeast(0)
 }

@@ -39,6 +39,27 @@ enum class TriggerKind(
     SCHEDULED_MORNING("scheduled_morning"),
     SCHEDULED_NIGHT("scheduled_night", exemptFromQuietHours = true),
 
+    /** Battery dropped to the critical floor (5% by default) while unplugged. */
+    BATTERY_CRITICAL("battery_critical"),
+
+    /** The device's storage dropped below the platform's low-storage threshold. */
+    STORAGE_LOW("storage_low"),
+
+    /** The default network became, or stopped being, a Wi-Fi network. */
+    WIFI_CONNECTED("wifi_connected"),
+    WIFI_DISCONNECTED("wifi_disconnected"),
+
+    /** A Bluetooth audio device connected or disconnected. */
+    BLUETOOTH_CONNECTED("bluetooth_connected"),
+    BLUETOOTH_DISCONNECTED("bluetooth_disconnected"),
+
+    /**
+     * The screen woke up inside the late-night window. Exempt from quiet hours for the
+     * same reason late-night unlock is — a nudge that quiet hours swallow is pointless —
+     * and mute still silences it.
+     */
+    SCREEN_ON_LATE("screen_on_late", exemptFromQuietHours = true),
+
     /** The user tapped "Say something": speaks even when muted or in quiet hours. */
     MANUAL("manual", bypassesGates = true),
 }

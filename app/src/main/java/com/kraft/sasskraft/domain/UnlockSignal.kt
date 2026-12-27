@@ -33,3 +33,20 @@ fun unlockTrigger(
         else -> TriggerKind.UNLOCK
     }
 }
+
+/**
+ * Classifies a screen-on by the clock: only a screen waking inside the late-night window
+ * fires ([TriggerKind.SCREEN_ON_LATE]); a daytime screen-on is silent. Uses the same
+ * user-movable late-night window as [unlockTrigger].
+ */
+fun screenOnTrigger(
+    minuteOfDay: Int,
+    lateNightStartMinute: Int = LATE_NIGHT_START_MINUTE,
+    lateNightEndMinute: Int = LATE_NIGHT_END_MINUTE,
+): TriggerKind? {
+    return if (inMinuteWindow(minuteOfDay, lateNightStartMinute, lateNightEndMinute)) {
+        TriggerKind.SCREEN_ON_LATE
+    } else {
+        null
+    }
+}

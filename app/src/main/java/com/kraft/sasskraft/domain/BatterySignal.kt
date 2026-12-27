@@ -17,26 +17,31 @@ data class BatteryReading(
  * Turns two consecutive battery readings into at most one trigger.
  *
  * The first reading ([previous] == null) is the baseline and never fires. After that,
- * only edges count: overheating, becoming full, dropping to [lowPercent] while
- * unplugged, the charger going in or coming out. Deriving low-battery here instead of
- * trusting ACTION_BATTERY_LOW matters because several OEM builds never send that
- * broadcast.
+ * only edges count: overheating, becoming full, dropping to the critical floor or to
+ * [lowPercent] while unplugged, the charger going in or coming out. Deriving
+ * low-battery here instead of trusting ACTION_BATTERY_LOW matters because several OEM
+ * builds never send that broadcast.
  *
  * Hot outranks everything else in the same reading: it is the one warning worth
- * interrupting for. Low outranks unplugging at the same moment, because "plug in" is
- * the useful thing to say when the battery is nearly flat.
+ * interrupting for. Critical outranks low — crossing both in one reading means the
+ * battery is at the floor, and "plug in now" is the useful thing to say. Low outranks
+ * unplugging at the same moment for the same reason.
  */
 fun batteryTrigger(
     previous: BatteryReading?,
     current: BatteryReading,
     lowPercent: Int = DEFAULT_LOW_PERCENT,
     hotC: Float = DEFAULT_HOT_C,
+    criticalPercent: Int = CRITICAL_BATTERY_PERCENT,
 ): TriggerKind? {
     if (previous == null) return null
     val wasHot = previous.temperatureC != null && previous.temperatureC >= hotC
     val isHot = current.temperatureC != null && current.temperatureC >= hotC
     if (isHot && !wasHot) return TriggerKind.BATTERY_HOT
     if (current.full && !previous.full) return TriggerKind.BATTERY_FULL
+    if (!current.plugged && previous.percent > criticalPercent && current.percent <= criticalPercent) {
+        return TriggerKind.BATTERY_CRITICAL
+    }
     if (!current.plugged && previous.percent > lowPercent && current.percent <= lowPercent) {
         return TriggerKind.BATTERY_LOW
     }
@@ -47,4 +52,5 @@ fun batteryTrigger(
 }
 
 const val DEFAULT_LOW_PERCENT = 15
+const val CRITICAL_BATTERY_PERCENT = 5
 const val DEFAULT_HOT_C = 40f

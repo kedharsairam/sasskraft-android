@@ -48,6 +48,11 @@ private data class HistoryListDto(
     val entries: List<HistoryDto> = emptyList(),
 )
 
+@Serializable
+private data class PoolCooldownDto(
+    val seconds: Map<String, Int> = emptyMap(),
+)
+
 /** Single local store: user settings, engine state, history and the last line spoken. No network. */
 class SassStore(context: Context) {
     private val appContext = context.applicationContext
@@ -71,8 +76,12 @@ class SassStore(context: Context) {
         val hotBatteryC = floatPreferencesKey("hot_battery_celsius")
         val scheduledMorning = intPreferencesKey("scheduled_morning_minute")
         val scheduledNight = intPreferencesKey("scheduled_night_minute")
+        val scheduledMorningDays = intPreferencesKey("scheduled_morning_days")
+        val scheduledNightDays = intPreferencesKey("scheduled_night_days")
+        val poolCooldowns = stringPreferencesKey("pool_cooldown_seconds")
         val basePitch = floatPreferencesKey("voice_base_pitch")
         val baseRate = floatPreferencesKey("voice_base_rate")
+        val speechVolume = floatPreferencesKey("voice_speech_volume")
         val voiceName = stringPreferencesKey("voice_name")
         val useClips = booleanPreferencesKey("voice_use_clips")
         val voicePack = stringPreferencesKey("voice_pack")
@@ -102,6 +111,9 @@ class SassStore(context: Context) {
             hotBatteryC = prefs[Keys.hotBatteryC] ?: defaults.hotBatteryC,
             scheduledMorningMinuteOfDay = prefs[Keys.scheduledMorning] ?: defaults.scheduledMorningMinuteOfDay,
             scheduledNightMinuteOfDay = prefs[Keys.scheduledNight] ?: defaults.scheduledNightMinuteOfDay,
+            scheduledMorningDays = prefs[Keys.scheduledMorningDays] ?: defaults.scheduledMorningDays,
+            scheduledNightDays = prefs[Keys.scheduledNightDays] ?: defaults.scheduledNightDays,
+            poolCooldownSeconds = decodeCooldowns(prefs[Keys.poolCooldowns]),
             voice = VoiceProfile(
                 basePitch = prefs[Keys.basePitch] ?: defaults.voice.basePitch,
                 baseRate = prefs[Keys.baseRate] ?: defaults.voice.baseRate,
@@ -111,6 +123,7 @@ class SassStore(context: Context) {
                     ?: defaults.voice.voicePack,
                 persona = prefs[Keys.persona]?.let { name -> Persona.entries.firstOrNull { it.name == name } }
                     ?: defaults.voice.persona,
+                speechVolume = (prefs[Keys.speechVolume] ?: defaults.voice.speechVolume).coerceIn(0.1f, 1.0f),
             ),
         )
     }
@@ -144,7 +157,11 @@ class SassStore(context: Context) {
             prefs[Keys.hotBatteryC] = settings.hotBatteryC
             prefs[Keys.scheduledMorning] = settings.scheduledMorningMinuteOfDay
             prefs[Keys.scheduledNight] = settings.scheduledNightMinuteOfDay
+            prefs[Keys.scheduledMorningDays] = settings.scheduledMorningDays
+            prefs[Keys.scheduledNightDays] = settings.scheduledNightDays
+            prefs[Keys.poolCooldowns] = encodeCooldowns(settings.poolCooldownSeconds)
             prefs[Keys.basePitch] = settings.voice.basePitch
+            prefs[Keys.speechVolume] = settings.voice.speechVolume
             prefs[Keys.baseRate] = settings.voice.baseRate
             prefs[Keys.voiceName] = settings.voice.voiceName
             prefs[Keys.useClips] = settings.voice.useClips
@@ -190,6 +207,20 @@ class SassStore(context: Context) {
         } catch (e: Exception) {
             EngineState()
         }
+    }
+
+    private fun decodeCooldowns(raw: String?): Map<String, Int> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return try {
+            json.decodeFromString(PoolCooldownDto.serializer(), raw).seconds
+        } catch (e: Exception) {
+            emptyMap()
+        }
+    }
+
+    private fun encodeCooldowns(seconds: Map<String, Int>): String {
+        val dto = PoolCooldownDto(seconds = seconds)
+        return json.encodeToString(PoolCooldownDto.serializer(), dto)
     }
 
     private fun decodeHistory(raw: String?): List<HistoryEntry> {

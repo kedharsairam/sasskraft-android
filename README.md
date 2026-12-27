@@ -1,13 +1,13 @@
 # SassKraft
 
-A pocket companion that talks back. It speaks from bundled offline clips (or the device's own text-to-speech as fallback) when the battery runs low, fills up, or runs hot, when the charger goes in or comes out, when a headset is plugged or unplugged, when you unlock at morning or at midnight, when the screen goes dark, on a daily schedule you set — or when you tap the button. Pre-rendered clips ship in the APK in two rendered voices, so most lines play without touching the system voice at all.
+A pocket companion that talks back. It speaks from bundled offline clips (or the device's own text-to-speech as fallback) when the battery gets critical, low, full, or hot, when the charger goes in or comes out, when a headset or Bluetooth audio device is plugged or unplugged, when Wi-Fi comes or goes, when storage runs low, when you unlock at morning or at midnight, when the screen wakes late at night or goes dark, on a daily schedule you set — or when you tap the button. Pre-rendered clips ship in the APK in four English and three Telugu voices, so most lines play without touching the system voice at all.
 
-**No network permission.** Six permissions, all explained in the manifest: notifications (the foreground notification), foreground service + media playback + special use (keeps the companion alive and lets boot resume it), battery-optimization exemption (the in-app "Allow background running" button), and boot completed (resume the companion after a reboot only if you left it on). No accounts, no telemetry.
+**No network permission.** Seven permissions, all explained in the manifest: notifications (the foreground notification), foreground service + media playback + special use (keeps the companion alive and lets boot resume it), battery-optimization exemption (the in-app "Allow background running" button), boot completed (resume the companion after a reboot only if you left it on), and network state (`ACCESS_NETWORK_STATE`, only so the Wi-Fi triggers can see the default network switch — it grants no ability to open a connection). No INTERNET permission, no accounts, no telemetry.
 
 <p align="center">
   <a href="https://github.com/kedharsairam/sasskraft-android/releases/latest"><img src="https://img.shields.io/github/v/release/kedharsairam/sasskraft-android?style=for-the-badge&label=Download" alt="Download APK"></a>
   <img src="https://img.shields.io/badge/License-MIT-green?style=for-the-badge" alt="MIT License">
-  <img src="https://img.shields.io/badge/Permissions-6%2C%20no%20INTERNET-blue?style=for-the-badge" alt="No INTERNET">
+  <img src="https://img.shields.io/badge/Permissions-7%2C%20no%20INTERNET-blue?style=for-the-badge" alt="No INTERNET">
 </p>
 
 <p align="center">
@@ -24,22 +24,31 @@ A pocket companion that talks back. It speaks from bundled offline clips (or the
 
 ## What it does
 
+Every pool carries 24 lines (6 per tone) and every line has a Telugu rendering (`text_te`). Cooldowns below are the library defaults; each trigger's cooldown can be overridden in the app.
+
 | Trigger | Pool | Lines | Pool cooldown | Notes |
 |---|---|---:|---|---|
-| Battery low (level ≤ threshold, unplugged) | `battery_low` | 14 | 30 min | Threshold pickable in Settings (default 15%) |
-| Battery full (status FULL edge) | `battery_full` | 12 | 30 min | Edge-detected |
-| Battery hot (≥ threshold edge) | `battery_hot` | 12 | 30 min | Threshold pickable (default 40 °C); re-arms after cooling below |
-| Charger plugged in | `charging_started` | 12 | 15 min | Edge-detected |
-| Charging stopped (unplugged, not full) | `charging_stopped` | 12 | 15 min | Silent when unplugging at 100% |
-| Headset plugged in | `headset_plugged` | 12 | 5 min | Edge from the sticky `ACTION_HEADSET_PLUG` broadcast |
-| Headset unplugged | `headset_unplugged` | 12 | 5 min | Edge-detected; first reading is the baseline |
-| Morning unlock (05:00–10:59 by default) | `morning` | 14 | 10 h | Window editable; quiet hours still apply |
-| Late-night unlock (23:00–04:59 by default) | `late_night` | 14 | 4 h | Window editable; overrides quiet hours, mute still silences it |
-| Unlock (any other time) | `unlock` | 14 | 4 h | From `ACTION_USER_PRESENT` |
-| Screen off | `idle` | 14 | 4 h | The "put it down" nudge |
-| Daily schedule — morning (default 08:00) | `scheduled_morning` | 12 | 10 h | AlarmManager allow-while-idle; quiet hours apply |
-| Daily schedule — night (default 23:30) | `scheduled_night` | 12 | 10 h | Overrides quiet hours, mute still silences it |
-| "Say something" button | `manual` | 14 | — | Bypasses mute, pause, quiet hours and cooldowns |
+| Battery critical (level ≤ 5%, unplugged) | `battery_critical` | 24 | 5 min | Outranks battery low when both thresholds cross at once |
+| Battery low (level ≤ threshold, unplugged) | `battery_low` | 24 | 30 min | Threshold pickable in Settings (default 15%) |
+| Battery full (status FULL edge) | `battery_full` | 24 | 30 min | Edge-detected |
+| Battery hot (≥ threshold edge) | `battery_hot` | 24 | 30 min | Threshold pickable (default 40 °C); re-arms after cooling below |
+| Charger plugged in | `charging_started` | 24 | 15 min | Edge-detected |
+| Charging stopped (unplugged, not full) | `charging_stopped` | 24 | 15 min | Silent when unplugging at 100% |
+| Headset plugged in | `headset_plugged` | 24 | 5 min | Edge from the sticky `ACTION_HEADSET_PLUG` broadcast |
+| Headset unplugged | `headset_unplugged` | 24 | 5 min | Edge-detected; first reading is the baseline |
+| Bluetooth audio connected | `bluetooth_connected` | 24 | 5 min | `AudioDeviceCallback`: any Bluetooth audio output appears (A2DP, SCO, BLE headset/speaker) |
+| Bluetooth audio disconnected | `bluetooth_disconnected` | 24 | 5 min | Last Bluetooth audio output disappears; first reading is the baseline |
+| Wi-Fi connected | `wifi_connected` | 24 | 15 min | Default-network callback: default network becomes Wi-Fi |
+| Wi-Fi disconnected | `wifi_disconnected` | 24 | 15 min | Default network stops being Wi-Fi; needs `ACCESS_NETWORK_STATE` |
+| Storage low | `storage_low` | 24 | 1 h | `ACTION_DEVICE_STORAGE_LOW`; the sticky value at registration is the baseline |
+| Morning unlock (05:00–10:59 by default) | `morning` | 24 | 10 h | Window editable; quiet hours still apply |
+| Late-night unlock (23:00–04:59 by default) | `late_night` | 24 | 4 h | Window editable; overrides quiet hours, mute still silences it |
+| Screen on, late night (23:00–04:59 by default) | `screen_on_late` | 24 | 4 h | `ACTION_SCREEN_ON` inside the late-night window; overrides quiet hours |
+| Unlock (any other time) | `unlock` | 24 | 4 h | From `ACTION_USER_PRESENT` |
+| Screen off | `idle` | 24 | 4 h | The "put it down" nudge |
+| Daily schedule — morning (default 08:00) | `scheduled_morning` | 24 | 10 h | AlarmManager allow-while-idle; quiet hours apply; per-weekday day mask |
+| Daily schedule — night (default 23:30) | `scheduled_night` | 24 | 10 h | Overrides quiet hours, mute still silences it; per-weekday day mask |
+| "Say something" button | `manual` | 24 | — | Bypasses mute, pause, quiet hours and cooldowns |
 
 Battery triggers are edge-detected from the sticky `ACTION_BATTERY_CHANGED` broadcast by the pure `batteryTrigger()` in `domain/BatterySignal.kt` — several OEM builds (including the ColorOS test device) never send `ACTION_BATTERY_LOW`. `ACTION_BATTERY_LOW` and `ACTION_POWER_CONNECTED` are still listened to as backups; cooldowns dedupe them.
 
@@ -47,16 +56,20 @@ Unlock events are classified by the clock in the pure `unlockTrigger()` (`domain
 
 Headset edges use the sticky `ACTION_HEADSET_PLUG` broadcast: the first value read at registration is the baseline and never fires; the pure `headsetTrigger()` in `domain/HeadsetSignal.kt` turns later state changes into plug/unplug triggers.
 
+Wi-Fi and Bluetooth edges work the same way: `wifiTrigger()` (`domain/WifiSignal.kt`) reads the default network's Wi-Fi transport from `ConnectivityManager.registerDefaultNetworkCallback`, and `bluetoothTrigger()` (`domain/BluetoothSignal.kt`) asks `AudioManager.getDevices(GET_DEVICES_OUTPUTS)` via `AudioDeviceCallback` whether any Bluetooth audio output is present. The reading at registration is the baseline. Storage-low listens for `ACTION_DEVICE_STORAGE_LOW`; the sticky value returned at registration is the baseline, so only an actual crossing fires.
+
+A screen-on only counts when it happens inside the late-night window (`screenOnTrigger()` in `domain/UnlockSignal.kt`); a daytime screen-on is silent. Speech is skipped entirely while the phone is ringing or in a call (`isCallMode()` in `domain/Environment.kt`, from `AudioManager.mode`) — for automatic triggers, the manual button, pool previews and voice tests alike.
+
 ### Controls in the app
 
-- **Snooze / pause** — Snooze 1h from the app or the notification action, Pause until the quiet-hours end time, Resume. While paused, automatic triggers stay quiet; the "Say something" button still speaks. The notification shows "Paused until HH:mm", and its second action becomes **Resume** while paused (it is Snooze otherwise).
+- **Snooze / pause** — Snooze 15 min, 1 h or 4 h from the app, "Pause until HH:mm" (the quiet-hours end), Resume; the notification action is Snooze 1h. While paused, automatic triggers stay quiet; the "Say something" button still speaks. The notification shows "Paused until HH:mm", and its second action becomes **Resume** while paused (it is Snooze otherwise).
 - **Notification actions** — Mute/Unmute, Snooze 1h/Resume, and Say something.
-- **Per-trigger switches** — every pool has a switch; a disabled pool is skipped before any cooldown is touched.
+- **Per-trigger controls** — every trigger row has a switch (a disabled pool is skipped before any cooldown is touched), a cooldown button showing the effective cooldown (tap to override: Off, 1m, 5m, 15m, 30m, 1h, 4h, 10h, 1d — Off means no per-pool cooldown), and a play button that speaks a random line from that pool through the active voice without touching engine state or history.
 - **Thresholds** — battery low (5 / 10 / 15 / 20 / 25%) and battery hot (35 / 38 / 40 / 45 °C).
-- **Daily schedule** — morning and night nudge times; the running companion sets two allow-while-idle alarms and only speaks if the alarm lands within 30 minutes of its time (Doze can delay it). The night nudge is exempt from quiet hours; mute still silences it.
-- **Quiet when phone is silent** — automatic triggers stay silent while the phone is in silent or vibrate mode or under Do Not Disturb (the phone's own silence wins). Manual and voice tests are explicit requests and always speak.
+- **Daily schedule** — morning and night nudge times, each with a Mon–Sun day-chip row. The running companion sets two allow-while-idle alarms and only speaks if the alarm lands within 30 minutes of its time (Doze can delay it), on a day switched on in the mask; an empty mask cancels that alarm. The night nudge is exempt from quiet hours; mute still silences it.
+- **Quiet when phone is silent** — automatic triggers stay silent while the phone is in silent or vibrate mode or under Do Not Disturb (the phone's own silence wins), and nothing speaks while the phone is ringing or in a call. Manual, pool previews and voice tests are explicit requests and bypass the silent-phone gate.
 - **Windows and cooldown** — morning and late-night unlock windows are time pickers; global cooldown is 30 s / 1 min / 2 min / 5 min. Quiet hours remain editable (default 22:00–07:00).
-- **Voice** — pick a rendered voice pack (Amy / Ryan), a persona (Balanced, Deadpan, Cheeky, Warm, Blunt — a tone filter over the existing library), an installed offline English system voice, base pitch (0.7–1.3) and base rate (0.6–1.4), toggle pre-rendered clips, and press **Test voice** (exercises the clip path when clips are on) or **Test system voice** (always system TTS). When clips are on, the system-voice controls are dimmed with a note that they are only used as fallback.
+- **Voice** — pick a rendered voice pack (English: Amy, Ryan, Alan, Cori; Telugu: Maya, Padmavathi, Venkatesh), a persona (Balanced, Deadpan, Cheeky, Warm, Blunt — a tone filter over the existing library), a speech volume (20–100%, scales the line so it arrives quieter than what is playing without touching media volume), an installed offline English system voice, base pitch (0.7–1.3) and base rate (0.6–1.4), toggle pre-rendered clips, and press **Test voice** (exercises the clip path when clips are on) or **Test system voice** (always system TTS). When clips are on, the system-voice controls are dimmed with a note that they are only used as fallback. With a Telugu pack selected and clips on, "Last said" and history show the Telugu line (`text_te`) that was spoken.
 - **History** — the last 50 spoken lines with their time, trigger and text; clear it with one button.
 - **Quick Settings tile** — tap the SassKraft tile to start the companion when it is off, or to toggle mute while it is on. Subtitle shows Off / Listening / Muted / Paused.
 - **Background** — on aggressive battery managers the Background card asks once to exempt the app from battery optimization, so the watcher survives the night.
@@ -67,17 +80,32 @@ The engine never repeats a line until the pool cycles. Each line carries a `Tone
 
 ### Pre-rendered clips
 
-Every one of the 180 lines has a clip in each of two voice packs: `app/src/main/assets/clips/amy/<line id>.ogg` and `app/src/main/assets/clips/ryan/<line id>.ogg` (Ogg Opus, 48 kHz mono, ~20 kbps, ~3.8 MB total for both packs). They are rendered offline from the library JSON by `tools/render_clips.py` using [piper-tts](https://github.com/OHF-Voice/piper1-gpl) with `en_US-amy-medium` and `en_US-ryan-medium`, the tone applied as a `length_scale` offset, and the native 22.05 kHz audio resampled to 48 kHz (Opus only accepts 8/12/16/24/48 kHz). `ClipVoiceEngine` plays `assets/clips/<voice pack>/<line>.ogg` with `MediaPlayer`; the `.ogg` assets are stored uncompressed (`androidResources { noCompress += "ogg" }`) so `AssetFileDescriptor` playback works. If a clip is missing, clips are switched off, or playback fails, `AndroidTtsEngine` speaks the line instead.
+Every one of the 504 lines has a clip in each of seven voice packs:
 
-Re-rendering clips (needs network once to fetch the voice models):
+| Pack | Language | Model | Asset dir |
+|---|---|---|---|
+| Amy | English (US, female) | `en_US-amy-medium` | `amy` |
+| Ryan | English (US, male) | `en_US-ryan-medium` | `ryan` |
+| Alan | English (GB, male) | `en_GB-alan-medium` | `alan` |
+| Cori | English (GB, female) | `en_GB-cori-high` | `cori` |
+| Maya | Telugu (female) | `te_IN-maya-medium` | `te_maya` |
+| Padmavathi | Telugu (female) | `te_IN-padmavathi-medium` | `te_padmavathi` |
+| Venkatesh | Telugu (male) | `te_IN-venkatesh-medium` | `te_venkatesh` |
+
+Clips live at `app/src/main/assets/clips/<asset dir>/<line id>.ogg` (Ogg Opus, 48 kHz mono, `compression_level=0.95`). English packs speak the English `text`, Telugu packs speak `text_te`. They are rendered offline from the library JSON by `tools/render_clips.py` using [piper-tts](https://github.com/OHF-Voice/piper1-gpl) with the models above, the tone applied as a `length_scale` offset, and the native 22.05 kHz audio resampled to 48 kHz (Opus only accepts 8/12/16/24/48 kHz). `ClipVoiceEngine` plays `assets/clips/<voice pack>/<line>.ogg` with `MediaPlayer`; the `.ogg` assets are stored uncompressed (`androidResources { noCompress += "ogg" }`) so `AssetFileDescriptor` playback works. If a clip is missing, clips are switched off, or playback fails, `AndroidTtsEngine` speaks the line instead.
+
+Re-rendering clips (needs network once to fetch the voice models from `huggingface.co/rhasspy/piper-voices`):
 
 ```bash
 pip install --target /tmp/opencode/clip-py piper-tts soundfile scipy
 PYTHONPATH=/tmp/opencode/clip-py python3 tools/render_clips.py \
-    --pack amy --model /tmp/opencode/piper-voices/en_US-amy-medium.onnx --force
+    --pack amy --model /tmp/opencode/piper-voices/en_US-amy-medium.onnx --force --jobs 4
 PYTHONPATH=/tmp/opencode/clip-py python3 tools/render_clips.py \
-    --pack ryan --model /tmp/opencode/piper-voices/en_US-ryan-medium.onnx --force
+    --pack te_maya --lang te --model /tmp/opencode/piper-voices/te_IN-maya-medium.onnx --force --jobs 4
+# ... and likewise for ryan, alan, cori, te_padmavathi, te_venkatesh
 ```
+
+`--lang te` reads `text_te`; `--jobs N` runs N worker processes (keep it at 4 or below on a 4 GB machine).
 
 The companion runs as a foreground service — `mediaPlayback` below Android 14, `specialUse` from API 34 (Android 15 forbids `BOOT_COMPLETED` receivers from starting a `mediaPlayback` foreground service, and the boot receiver must be able to resume the companion). The boot receiver resumes it only if the user had it switched on (`companionEnabled`), and the scheduled alarms similarly check that flag.
 
@@ -91,17 +119,21 @@ app/src/main/java/com/kraft/sasskraft/
 │   ├── Settings.kt          mute, quiet hours, cooldown, pause, pool switches, windows,
 │   │                        thresholds, schedules, ringer gate, companion flag
 │   ├── Trigger.kt           TriggerKind (pool id) + TriggerEvent
-│   ├── BatterySignal.kt     batteryTrigger(): reading edge -> TriggerKind? (custom thresholds)
-│   ├── UnlockSignal.kt      unlockTrigger(): minute of day -> morning / late night / unlock
+│   ├── BatterySignal.kt     batteryTrigger(): reading edge -> TriggerKind? (low/hot/critical)
+│   ├── UnlockSignal.kt      unlockTrigger(), screenOnTrigger(): minute of day -> trigger
 │   ├── HeadsetSignal.kt     headsetTrigger(): plug edge -> TriggerKind?
-│   ├── Schedule.kt          nextScheduleOccurrence(), withinScheduleGrace(), scheduleSlots()
-│   ├── Environment.kt       SoundMode + isPhoneQuiet(): silent/vibrate/DND gate
+│   ├── WifiSignal.kt        wifiTrigger(): default-network edge -> TriggerKind?
+│   ├── BluetoothSignal.kt   bluetoothTrigger(): Bluetooth audio edge -> TriggerKind?
+│   ├── Schedule.kt          nextScheduleOccurrence() with day masks, withinScheduleGrace(),
+│   │                        scheduleSlots(), dayBit/maskHasDay
+│   ├── Environment.kt       SoundMode + isPhoneQuiet(), AudioMode + isCallMode()
 │   ├── History.kt           HistoryEntry + withHistoryEntry() (capped at 50)
 │   ├── TimeWindow.kt        inMinuteWindow(): midnight-wrapping window check
-│   ├── Snooze.kt            pauseUntilNextMinute(): next occurrence of a wall-clock minute
+│   ├── Snooze.kt            pauseUntilNextMinute(), SNOOZE_DURATIONS
 │   ├── Tone.kt              pitch + rate multipliers per tone
-│   ├── VoiceProfile.kt      base pitch/rate, voice, clip toggle, VoicePack, Persona
-│   ├── SassLibrary.kt / Pool.kt / SassLine.kt
+│   ├── VoiceProfile.kt      base pitch/rate, voice, clip toggle, speech volume,
+│   │                        VoicePack + VoiceLanguage, Persona
+│   ├── SassLibrary.kt / Pool.kt / SassLine.kt (incl. displayText(profile))
 ├── data/          Android only
 │   ├── LibraryLoader.kt     assets/sass_library.json -> SassLibrary
 │   ├── SassStore.kt         DataStore: settings, engine state, last line, history
@@ -112,7 +144,9 @@ app/src/main/java/com/kraft/sasskraft/
 │   ├── BootReceiver.kt      resumes the companion after boot when the user left it on
 │   ├── ScheduleReceiver.kt  receives daily schedule alarms and hands them to the service
 │   └── SassTileService.kt   Quick Settings tile (start / mute)
-├── presentation/  Compose UI + MainViewModel
+├── presentation/  Compose UI: MainScreen + one file per card (Companion, History,
+│                  Background, Triggers, Thresholds, Windows, Schedule, QuietHours, Voice),
+│                  TriggerRows, Components, MainActions, MainViewModel
 └── ui/theme/      SassKraftColors (coral accent) + SassKraftTheme on Kraft type scale
 tools/render_clips.py        offline clip renderer (piper-tts + soundfile + scipy)
 ```
@@ -121,9 +155,9 @@ Built on the shared [kraft-foundation](https://github.com/kedharsairam/kraft-fou
 
 ### Why it is built this way
 
-- **Adding a trigger** = one `TriggerKind` value + one pool in `assets/sass_library.json`. Battery, screen, unlock, headset, schedule and boot are wired in the service; a new broadcast is one receiver case calling the same `emit(kind)`.
+- **Adding a trigger** = one `TriggerKind` value + one pool in `assets/sass_library.json`. Battery, screen, unlock, headset, Wi-Fi, Bluetooth, storage, schedule and boot are wired in the service; a new broadcast or callback is one case calling the same `emit(kind)`.
 - **Voice is one seam** — `VoiceEngine` (`speak(line, profile)`, `say(text, profile)`). `ClipVoiceEngine` wraps `AndroidTtsEngine` and falls back to it whenever a clip is unavailable.
-- **Content changes without code** — lines, tones, cooldowns and pool ids live in the JSON asset (currently 180 lines across 14 pools). Re-run `tools/render_clips.py` for both packs after editing it; `LibraryAssetTest` fails if any line lacks a clip in any pack, any clip is orphaned, or any pool is missing a tone.
+- **Content changes without code** — lines, tones, Telugu text, cooldowns and pool ids live in the JSON asset (currently 504 lines across 21 pools; every pool has 24 lines, 6 per tone, and every line has a `text_te`). Re-run `tools/render_clips.py` for every pack (English packs read `text`, Telugu packs `--lang te` read `text_te`) after editing it; `LibraryAssetTest` fails if any line lacks a clip in any pack, any clip is orphaned, any pool is not 24 lines with 6 per tone, or any line lacks Telugu script in `text_te`.
 - **Line ids are stable** — they key the no-repeat history and name the clip files, so they never change once shipped.
 
 ## Build & install
@@ -131,7 +165,7 @@ Built on the shared [kraft-foundation](https://github.com/kedharsairam/kraft-fou
 Requires JDK 21 + Android SDK (compileSdk 37.1, minSdk 26). `local.properties` must point at the SDK.
 
 ```bash
-./gradlew testDebugUnitTest      # 88 domain unit tests
+./gradlew testDebugUnitTest      # domain unit tests + Robolectric service/receiver tests
 ./gradlew assembleDebug          # debug APK
 ./gradlew assembleRelease        # R8-minified, signed APK (needs keystore.properties)
 ./gradlew installDebug           # device install via adb

@@ -85,5 +85,85 @@ class ScheduleTest {
         assertEquals(8 * 60, SCHEDULED_MORNING_MINUTE)
         assertEquals(23 * 60 + 30, SCHEDULED_NIGHT_MINUTE)
         assertEquals(listOf(8 * 60, 23 * 60 + 30), slots.map { it.minuteOfDay })
+        assertEquals(listOf(ALL_DAYS_MASK, ALL_DAYS_MASK), slots.map { it.daysMask })
+    }
+
+    @Test
+    fun slots_carry_the_configured_day_masks() {
+        val monday = dayBit(java.time.DayOfWeek.MONDAY)
+        val settings = Settings(scheduledMorningDays = monday, scheduledNightDays = dayBit(java.time.DayOfWeek.SUNDAY))
+        val slots = scheduleSlots(settings)
+        assertEquals(listOf(monday, dayBit(java.time.DayOfWeek.SUNDAY)), slots.map { it.daysMask })
+    }
+
+    @Test
+    fun day_bits_follow_iso_order() {
+        assertEquals(0b000_0001, dayBit(java.time.DayOfWeek.MONDAY))
+        assertEquals(0b000_0010, dayBit(java.time.DayOfWeek.TUESDAY))
+        assertEquals(0b100_0000, dayBit(java.time.DayOfWeek.SUNDAY))
+        assertEquals(ALL_DAYS_MASK, java.time.DayOfWeek.entries.fold(0) { mask, day -> mask or dayBit(day) })
+    }
+
+    @Test
+    fun mask_has_day_reads_the_right_bit() {
+        val monWed = dayBit(java.time.DayOfWeek.MONDAY) or dayBit(java.time.DayOfWeek.WEDNESDAY)
+        assertTrue(maskHasDay(monWed, java.time.DayOfWeek.MONDAY))
+        assertFalse(maskHasDay(monWed, java.time.DayOfWeek.TUESDAY))
+        assertTrue(maskHasDay(monWed, java.time.DayOfWeek.WEDNESDAY))
+        assertFalse(maskHasDay(0, java.time.DayOfWeek.MONDAY))
+    }
+
+    @Test
+    fun scheduled_day_check_uses_the_local_day() {
+        // 2026-12-28 is a Monday, 2026-12-27 is a Sunday.
+        val monday = dayBit(java.time.DayOfWeek.MONDAY)
+        assertTrue(isScheduledDay(at(2026, 12, 28, 0, 0), monday, zone))
+        assertFalse(isScheduledDay(at(2026, 12, 27, 23, 59), monday, zone))
+        assertTrue(isScheduledDay(at(2026, 12, 27, 23, 59), ALL_DAYS_MASK, zone))
+    }
+
+    @Test
+    fun a_weekday_only_slot_skips_the_weekend() {
+        // Sunday 07:00, slot 08:00 Monday-Friday: next is Monday 2026-12-28 08:00.
+        val weekdays = dayBit(java.time.DayOfWeek.MONDAY) or
+            dayBit(java.time.DayOfWeek.TUESDAY) or
+            dayBit(java.time.DayOfWeek.WEDNESDAY) or
+            dayBit(java.time.DayOfWeek.THURSDAY) or
+            dayBit(java.time.DayOfWeek.FRIDAY)
+        val now = at(2026, 12, 27, 7, 0)
+        assertEquals(
+            at(2026, 12, 28, 8, 0),
+            nextScheduleOccurrence(now, 8 * 60, zone, weekdays),
+        )
+    }
+
+    @Test
+    fun a_same_day_slot_still_fires_today_when_the_day_is_switched_on() {
+        val monday = dayBit(java.time.DayOfWeek.MONDAY)
+        // Monday 2026-12-28 07:00 → Monday 08:00.
+        assertEquals(
+            at(2026, 12, 28, 8, 0),
+            nextScheduleOccurrence(at(2026, 12, 28, 7, 0), 8 * 60, zone, monday),
+        )
+        // Monday 09:00 → next Monday 2027-01-04 08:00.
+        assertEquals(
+            at(2027, 1, 4, 8, 0),
+            nextScheduleOccurrence(at(2026, 12, 28, 9, 0), 8 * 60, zone, monday),
+        )
+    }
+
+    @Test
+    fun mid_week_mask_skips_the_days_not_selected() {
+        val wednesday = dayBit(java.time.DayOfWeek.WEDNESDAY)
+        // Monday 2026-12-28 07:00, Wednesday only → Wednesday 2026-12-30 08:00.
+        assertEquals(
+            at(2026, 12, 30, 8, 0),
+            nextScheduleOccurrence(at(2026, 12, 28, 7, 0), 8 * 60, zone, wednesday),
+        )
+    }
+
+    @Test
+    fun an_empty_mask_has_no_next_occurrence() {
+        assertEquals(Long.MAX_VALUE, nextScheduleOccurrence(at(2026, 12, 27, 7, 0), 8 * 60, zone, 0))
     }
 }

@@ -14,13 +14,16 @@ import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.kraft.core.KraftResult
+import com.kraft.sasskraft.data.LibraryLoader
 import com.kraft.sasskraft.data.SassStore
 import com.kraft.sasskraft.data.voice.TtsVoiceCatalog
 import com.kraft.sasskraft.domain.HistoryEntry
 import com.kraft.sasskraft.domain.Persona
-import com.kraft.sasskraft.domain.SNOOZE_ONE_HOUR_MILLIS
 import com.kraft.sasskraft.domain.Settings
+import com.kraft.sasskraft.domain.TriggerKind
 import com.kraft.sasskraft.domain.VoicePack
+import com.kraft.sasskraft.domain.dayBit
 import com.kraft.sasskraft.domain.pauseUntilNextMinute
 import com.kraft.sasskraft.service.CompanionService
 import com.kraft.sasskraft.service.SassTileService
@@ -31,6 +34,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.time.DayOfWeek
 import java.util.Calendar
 
 data class UiState(
@@ -40,12 +44,21 @@ data class UiState(
     val batteryExempt: Boolean = false,
     val availableVoices: List<String> = emptyList(),
     val history: List<HistoryEntry> = emptyList(),
+    /** Library default cooldown per pool, in seconds; the basis for a pool's cooldown button. */
+    val poolCooldownDefaults: Map<String, Int> = emptyMap(),
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val store = SassStore(application)
     private val batteryExempt = MutableStateFlow(false)
     private val availableVoices = MutableStateFlow<List<String>>(emptyList())
+
+    /** Read once: the bundled library's per-pool cooldown defaults. */
+    private val poolCooldownDefaults: Map<String, Int> =
+        when (val loaded = LibraryLoader(application.assets).load()) {
+            is KraftResult.Success -> loaded.data.pools.mapValues { it.value.cooldownSeconds }
+            is KraftResult.Failure -> emptyMap()
+        }
 
     private val baseState =
         combine(
@@ -60,6 +73,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 running = settings.companionEnabled,
                 batteryExempt = exempt,
                 availableVoices = voices,
+                poolCooldownDefaults = poolCooldownDefaults,
             )
         }
 
@@ -113,6 +127,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setScheduledNight(minuteOfDay: Int) =
         updateSettings { it.copy(scheduledNightMinuteOfDay = minuteOfDay.coerceIn(0, 1439)) }
 
+    /** Switches one weekday on or off for a scheduled nudge. */
+    fun setScheduledDay(kind: TriggerKind, day: DayOfWeek, enabled: Boolean) = updateSettings { current ->
+        val bit = dayBit(day)
+        when (kind) {
+            TriggerKind.SCHEDULED_MORNING ->
+                current.copy(scheduledMorningDays = mergeDay(current.scheduledMorningDays, bit, enabled))
+            TriggerKind.SCHEDULED_NIGHT ->
+                current.copy(scheduledNightDays = mergeDay(current.scheduledNightDays, bit, enabled))
+            else -> current
+        }
+    }
+
+    private fun mergeDay(mask: Int, bit: Int, enabled: Boolean): Int =
+        if (enabled) mask or bit else mask and bit.inv()
+
+    /** Sets one pool's cooldown override in seconds (0 = no pool cooldown). */
+    fun setPoolCooldown(poolId: String, seconds: Int) = updateSettings { current ->
+        current.copy(poolCooldownSeconds = current.poolCooldownSeconds + (poolId to seconds.coerceAtLeast(0)))
+    }
+
     fun setGlobalCooldown(seconds: Int) =
         updateSettings { it.copy(globalCooldownSeconds = seconds.coerceAtLeast(0)) }
 
@@ -145,11 +179,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setBaseRate(value: Float) =
         updateSettings { it.copy(voice = it.voice.copy(baseRate = value.coerceIn(0.6f, 1.4f))) }
 
+    fun setSpeechVolume(value: Float) =
+        updateSettings { it.copy(voice = it.voice.copy(speechVolume = value.coerceIn(0.1f, 1.0f))) }
+
     fun setVoiceName(name: String) =
         updateSettings { it.copy(voice = it.voice.copy(voiceName = name)) }
 
-    fun snoozeOneHour() = updateSettings {
-        it.copy(pausedUntilMillis = System.currentTimeMillis() + SNOOZE_ONE_HOUR_MILLIS)
+    /** Pauses automatic triggers for [durationMillis] from now (15 min / 1 h / 4 h). */
+    fun snooze(durationMillis: Long) = updateSettings {
+        it.copy(pausedUntilMillis = System.currentTimeMillis() + durationMillis)
     }
 
     /** Pauses automatic triggers until the end of the quiet-hours window (the morning). */
@@ -174,16 +212,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun testSystemVoice() = startCompanionService(CompanionService.ACTION_TEST_SYSTEM_VOICE)
 
+    /** Plays a random line from [poolId]'s pool, ignoring gates and cooldowns. */
+    fun previewPool(poolId: String) = startCompanionService(
+        CompanionService.ACTION_PREVIEW_POOL,
+        CompanionService.EXTRA_POOL_ID to poolId,
+    )
+
     fun startCompanion() = startCompanionService()
 
     /**
      * Every path that starts the service marks the companion enabled, so the boot receiver and
      * the tile agree with the UI about whether the user left it running.
      */
-    private fun startCompanionService(action: String? = null) {
+    private fun startCompanionService(action: String? = null, extra: Pair<String, String>? = null) {
         viewModelScope.launch {
             store.saveSettings(store.settings.first().copy(companionEnabled = true))
-            ContextCompat.startForegroundService(app, CompanionService.intent(app, action))
+            val intent = CompanionService.intent(app, action)
+            if (extra != null) intent.putExtra(extra.first, extra.second)
+            ContextCompat.startForegroundService(app, intent)
             requestTileRefresh()
         }
     }

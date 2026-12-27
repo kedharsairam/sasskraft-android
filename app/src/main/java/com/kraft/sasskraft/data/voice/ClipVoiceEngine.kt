@@ -39,7 +39,7 @@ class ClipVoiceEngine(
     override suspend fun speak(line: SassLine, profile: VoiceProfile): Boolean {
         if (!profile.useClips) return fallback.speak(line, profile)
         return mutex.withLock {
-            val played = playClip(profile.voicePack.assetDir, line.id)
+            val played = playClip(profile.voicePack.assetDir, line.id, profile.speechVolume)
             if (played == true) true else fallback.speak(line, profile)
         }
     }
@@ -47,7 +47,8 @@ class ClipVoiceEngine(
     override suspend fun say(text: String, profile: VoiceProfile): Boolean = fallback.say(text, profile)
 
     /** True when the clip played, false when playback failed, null when there is no clip. */
-    private suspend fun playClip(pack: String, lineId: String): Boolean? = withContext(Dispatchers.Main.immediate) {
+    private suspend fun playClip(pack: String, lineId: String, volume: Float): Boolean? =
+        withContext(Dispatchers.Main.immediate) {
         val fd = try {
             assets.openFd(CLIP_DIR + pack + "/" + lineId + CLIP_EXT)
         } catch (e: Exception) {
@@ -69,6 +70,8 @@ class ClipVoiceEngine(
                 true
             }
             player.prepare()
+            val level = volume.coerceIn(0f, 1f)
+            player.setVolume(level, level)
             Log.i(TAG, "clip pack=$pack line=$lineId ms=${player.duration}")
             player.start()
             withTimeoutOrNull(CLIP_TIMEOUT_MILLIS) { done.await() } ?: false

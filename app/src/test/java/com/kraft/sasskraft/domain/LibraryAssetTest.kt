@@ -46,6 +46,16 @@ class LibraryAssetTest {
                 val obj = line.jsonObject
                 allIds += obj.getValue("id").jsonPrimitive.content
                 assertTrue(obj.getValue("text").jsonPrimitive.content.isNotBlank())
+                val textTe = obj["text_te"]?.jsonPrimitive?.content
+                assertTrue(
+                    "${obj.getValue("id").jsonPrimitive.content} has no Telugu text",
+                    !textTe.isNullOrBlank(),
+                )
+                // Telugu script must actually be Telugu (U+0C00..U+0C7F), not English pasted in.
+                assertTrue(
+                    "${obj.getValue("id").jsonPrimitive.content} text_te is not in Telugu script",
+                    textTe!!.any { it in '\u0C00'..'\u0C7F' },
+                )
                 val tone = obj.getValue("tone").jsonPrimitive.content
                 assertTrue("unknown tone $tone", Tone.entries.any { it.name == tone })
             }
@@ -58,24 +68,26 @@ class LibraryAssetTest {
         for (pool in pools) {
             val lines = pool.getValue("lines").jsonArray
             assertTrue(
-                "${pool.getValue("id")} needs at least 12 lines to stay fresh",
-                lines.size >= 12,
+                "${pool.getValue("id")} needs 24 lines to stay fresh",
+                lines.size >= 24,
             )
             assertTrue(pool.getValue("cooldownSeconds").jsonPrimitive.content.toInt() >= 0)
         }
     }
 
     @Test
-    fun every_pool_carries_every_tone() {
+    fun every_pool_carries_every_tone_equally() {
         // The persona filter narrows a pool to one tone; a tone with no lines would make
-        // that persona silently fall back to the whole pool in that situation.
+        // that persona silently fall back to the whole pool in that situation. Six lines per
+        // tone keeps the four personas evenly balanced and rotation long enough to feel fresh.
         for (pool in pools) {
             val id = pool.getValue("id").jsonPrimitive.content
-            val tones = pool.getValue("lines").jsonArray
+            val counts = pool.getValue("lines").jsonArray
                 .map { it.jsonObject.getValue("tone").jsonPrimitive.content }
-                .toSet()
+                .groupingBy { it }
+                .eachCount()
             for (tone in Tone.entries) {
-                assertTrue("$id has no ${tone.name} line", tone.name in tones)
+                assertEquals("$id has the wrong number of ${tone.name} lines", 6, counts[tone.name] ?: 0)
             }
         }
     }

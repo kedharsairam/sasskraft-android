@@ -78,6 +78,37 @@ class BatterySignalTest {
     }
 
     @Test
+    fun dropping_to_critical_while_unplugged_fires_once() {
+        val critical = reading(5, plugged = false)
+        assertEquals(TriggerKind.BATTERY_CRITICAL, batteryTrigger(reading(6), critical))
+        assertNull(batteryTrigger(critical, reading(4, plugged = false)))
+    }
+
+    @Test
+    fun critical_outranks_low_when_both_thresholds_cross_in_one_reading() {
+        // 20% → 5% crosses the low (15%) and critical (5%) thresholds at once.
+        assertEquals(TriggerKind.BATTERY_CRITICAL, batteryTrigger(reading(20), reading(5, plugged = false)))
+        assertEquals(TriggerKind.BATTERY_LOW, batteryTrigger(reading(20), reading(6, plugged = false)))
+    }
+
+    @Test
+    fun critical_while_plugged_does_not_fire() {
+        assertNull(batteryTrigger(reading(10, plugged = true), reading(5, plugged = true)))
+    }
+
+    @Test
+    fun custom_critical_threshold_moves_the_floor() {
+        assertEquals(
+            TriggerKind.BATTERY_CRITICAL,
+            batteryTrigger(reading(12), reading(9), criticalPercent = 10),
+        )
+        assertEquals(
+            TriggerKind.BATTERY_LOW,
+            batteryTrigger(reading(16), reading(9), lowPercent = 15, criticalPercent = 5),
+        )
+    }
+
+    @Test
     fun crossing_the_hot_threshold_fires_once() {
         assertEquals(
             TriggerKind.BATTERY_HOT,

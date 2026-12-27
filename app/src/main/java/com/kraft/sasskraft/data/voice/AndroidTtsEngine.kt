@@ -6,6 +6,7 @@ package com.kraft.sasskraft.data.voice
 
 import android.content.Context
 import android.media.AudioAttributes
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
@@ -128,8 +129,14 @@ class AndroidTtsEngine(context: Context) : VoiceEngine {
                 instance.setSpeechRate(rate)
             }
             Log.i(TAG, "speak tone=${tone.name} pitch=$pitch rate=$rate voice=${profile.voiceName.ifBlank { "auto" }}")
+            val params = Bundle().apply {
+                putFloat(
+                    TextToSpeech.Engine.KEY_PARAM_VOLUME,
+                    profile.speechVolume.coerceIn(0f, 1f),
+                )
+            }
             val id = "sass-${System.nanoTime()}"
-            val result = instance.speak(text, TextToSpeech.QUEUE_FLUSH, null, id)
+            val result = instance.speak(text, TextToSpeech.QUEUE_FLUSH, params, id)
             if (result != TextToSpeech.SUCCESS) {
                 Log.w(TAG, "speak() returned $result")
                 return@withLock false

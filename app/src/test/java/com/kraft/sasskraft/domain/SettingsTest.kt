@@ -76,5 +76,37 @@ class SettingsTest {
         assertEquals(VoicePack.AMY, settings.voice.voicePack)
         assertEquals(Persona.BALANCED, settings.voice.persona)
         assertNull(settings.voice.persona.tone)
+        assertEquals(1.0f, settings.voice.speechVolume, 0.0001f)
     }
+
+    @Test
+    fun schedule_days_default_to_every_day() {
+        val settings = Settings()
+        assertEquals(ALL_DAYS_MASK, settings.scheduledMorningDays)
+        assertEquals(ALL_DAYS_MASK, settings.scheduledNightDays)
+    }
+
+    @Test
+    fun cooldown_for_uses_the_override_when_present_and_the_default_otherwise() {
+        val settings = Settings(poolCooldownSeconds = mapOf("battery_low" to 45))
+        assertEquals(45, settings.cooldownFor("battery_low", defaultSeconds = 1800))
+        assertEquals(900, settings.cooldownFor("wifi_connected", defaultSeconds = 900))
+    }
+
+    @Test
+    fun cooldown_for_never_goes_negative() {
+        val settings = Settings(
+            poolCooldownSeconds = mapOf("battery_low" to -10),
+            globalCooldownSeconds = -5,
+        )
+        assertEquals(0, settings.cooldownFor("battery_low", defaultSeconds = 1800))
+        assertEquals(0, settings.cooldownFor("wifi_connected", defaultSeconds = -5))
+    }
+
+    @Test
+    fun a_zero_override_switches_the_pool_cooldown_off() {
+        val settings = Settings(poolCooldownSeconds = mapOf("unlock" to 0))
+        assertEquals(0, settings.cooldownFor("unlock", defaultSeconds = 14400))
+    }
+
 }

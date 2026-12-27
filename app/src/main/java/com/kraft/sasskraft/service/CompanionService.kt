@@ -17,11 +17,18 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.os.BatteryManager
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.service.quicksettings.TileService
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -34,6 +41,8 @@ import com.kraft.sasskraft.data.LibraryLoader
 import com.kraft.sasskraft.data.SassStore
 import com.kraft.sasskraft.data.voice.VoiceEngine
 import com.kraft.sasskraft.data.voice.VoiceEngines
+import com.kraft.sasskraft.domain.ALL_DAYS_MASK
+import com.kraft.sasskraft.domain.AudioMode
 import com.kraft.sasskraft.domain.BatteryReading
 import com.kraft.sasskraft.domain.CompanionEngine
 import com.kraft.sasskraft.domain.HistoryEntry
@@ -44,11 +53,17 @@ import com.kraft.sasskraft.domain.SoundMode
 import com.kraft.sasskraft.domain.TriggerEvent
 import com.kraft.sasskraft.domain.TriggerKind
 import com.kraft.sasskraft.domain.batteryTrigger
+import com.kraft.sasskraft.domain.bluetoothTrigger
+import com.kraft.sasskraft.domain.displayText
 import com.kraft.sasskraft.domain.headsetTrigger
+import com.kraft.sasskraft.domain.isCallMode
 import com.kraft.sasskraft.domain.isPhoneQuiet
+import com.kraft.sasskraft.domain.isScheduledDay
 import com.kraft.sasskraft.domain.nextScheduleOccurrence
 import com.kraft.sasskraft.domain.scheduleSlots
+import com.kraft.sasskraft.domain.screenOnTrigger
 import com.kraft.sasskraft.domain.unlockTrigger
+import com.kraft.sasskraft.domain.wifiTrigger
 import com.kraft.sasskraft.domain.withinScheduleGrace
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -86,7 +101,9 @@ class CompanionService : Service() {
         const val ACTION_TEST_SYSTEM_VOICE = "com.kraft.sasskraft.action.TEST_SYSTEM_VOICE"
         const val ACTION_SCHEDULE_TICK = "com.kraft.sasskraft.action.SCHEDULE_TICK"
         const val ACTION_PAUSE_REFRESH = "com.kraft.sasskraft.action.PAUSE_REFRESH"
+        const val ACTION_PREVIEW_POOL = "com.kraft.sasskraft.action.PREVIEW_POOL"
         const val EXTRA_SCHEDULE_KIND = "schedule_kind"
+        const val EXTRA_POOL_ID = "pool_id"
 
         private const val TAG = "SassKraftService"
         private const val CHANNEL_ID = "companion"
@@ -114,6 +131,11 @@ class CompanionService : Service() {
     private var settings = Settings()
     private var lastReading: BatteryReading? = null
     private var headsetPlugged: Boolean? = null
+    private var wifiConnected: Boolean? = null
+    private var bluetoothConnected: Boolean? = null
+
+    /** The networks the default-network callback currently considers default, and whether each is Wi-Fi. */
+    private val defaultNetworks = mutableMapOf<Network, Boolean>()
 
     private val audioManager: AudioManager? by lazy { getSystemService(AudioManager::class.java) }
     private val focusRequest: AudioFocusRequest by lazy {
@@ -136,6 +158,46 @@ class CompanionService : Service() {
                 Intent.ACTION_BATTERY_CHANGED -> onBatteryChanged(intent)
             }
         }
+    }
+
+    /**
+     * Storage-low is a regular sticky broadcast (no permission). The sticky value returned
+     * at registration is the baseline and does not call onReceive, so only the device
+     * actually crossing the low-storage threshold fires.
+     */
+    private val storageReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == Intent.ACTION_DEVICE_STORAGE_LOW) emit(TriggerKind.STORAGE_LOW)
+        }
+    }
+
+    /**
+     * Default-network changes: onCapabilitiesChanged reports the current default network,
+     * onLost removes one. Whenever the set of tracked default networks stops or starts
+     * being Wi-Fi, the edge function decides whether to speak. Mapping by network avoids
+     * firing "disconnected" on the stale onLost that follows a switch to Wi-Fi.
+     */
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+            defaultNetworks[network] = capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+            updateWifi(defaultNetworks.values.any { it })
+        }
+
+        override fun onLost(network: Network) {
+            defaultNetworks.remove(network)
+            updateWifi(defaultNetworks.values.any { it })
+        }
+    }
+
+    /**
+     * Bluetooth audio device changes via [AudioDeviceCallback]: no permission needed.
+     * "Connected" means at least one Bluetooth audio output is present; the first read
+     * at registration is the baseline.
+     */
+    private val audioDeviceCallback = object : AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) = refreshBluetoothAudio()
+
+        override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) = refreshBluetoothAudio()
     }
 
     /**
@@ -164,6 +226,14 @@ class CompanionService : Service() {
                     }
                 }
                 Intent.ACTION_SCREEN_OFF -> emit(TriggerKind.IDLE)
+                Intent.ACTION_SCREEN_ON -> scope.launch {
+                    val current = store.settings.first()
+                    screenOnTrigger(
+                        minuteOfDay = minuteOfDayNow(),
+                        lateNightStartMinute = current.lateNightStartMinuteOfDay,
+                        lateNightEndMinute = current.lateNightEndMinuteOfDay,
+                    )?.let { emit(it) }
+                }
                 Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED -> scheduleAlarms()
             }
         }
@@ -242,6 +312,7 @@ class CompanionService : Service() {
             deviceReceiver,
             IntentFilter().apply {
                 addAction(Intent.ACTION_USER_PRESENT)
+                addAction(Intent.ACTION_SCREEN_ON)
                 addAction(Intent.ACTION_SCREEN_OFF)
                 addAction(Intent.ACTION_TIME_CHANGED)
                 addAction(Intent.ACTION_TIMEZONE_CHANGED)
@@ -252,6 +323,14 @@ class CompanionService : Service() {
             ContextCompat.RECEIVER_EXPORTED,
         )
         registerHeadsetReceiver()
+        ContextCompat.registerReceiver(
+            this,
+            storageReceiver,
+            IntentFilter(Intent.ACTION_DEVICE_STORAGE_LOW),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        registerNetworkCallback()
+        registerAudioDeviceCallback()
         scope.launch {
             store.settings.collect { current ->
                 settings = current
@@ -281,6 +360,47 @@ class CompanionService : Service() {
         }
     }
 
+    private fun registerNetworkCallback() {
+        val manager = getSystemService(ConnectivityManager::class.java) ?: return
+        val active = manager.activeNetwork
+        val capabilities = active?.let { runCatching { manager.getNetworkCapabilities(it) }.getOrNull() }
+        val activeIsWifi = capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+        if (active != null) defaultNetworks[active] = activeIsWifi
+        wifiConnected = activeIsWifi
+        runCatching { manager.registerDefaultNetworkCallback(networkCallback, Handler(Looper.getMainLooper())) }
+    }
+
+    private fun updateWifi(current: Boolean) {
+        wifiTrigger(wifiConnected, current)?.let { emit(it) }
+        wifiConnected = current
+    }
+
+    private fun registerAudioDeviceCallback() {
+        val manager = audioManager ?: return
+        bluetoothConnected = hasBluetoothAudio(manager)
+        runCatching { manager.registerAudioDeviceCallback(audioDeviceCallback, Handler(Looper.getMainLooper())) }
+    }
+
+    private fun refreshBluetoothAudio() {
+        val manager = audioManager ?: return
+        val connected = hasBluetoothAudio(manager)
+        bluetoothTrigger(bluetoothConnected, connected)?.let { emit(it) }
+        bluetoothConnected = connected
+    }
+
+    @Suppress("InlinedApi")
+    private fun hasBluetoothAudio(manager: AudioManager): Boolean =
+        manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { device ->
+            when (device.type) {
+                AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+                AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+                AudioDeviceInfo.TYPE_BLE_HEADSET,
+                AudioDeviceInfo.TYPE_BLE_SPEAKER,
+                -> true
+                else -> false
+            }
+        }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         inForeground = true
         enterForeground()
@@ -303,6 +423,7 @@ class CompanionService : Service() {
             ACTION_TEST_VOICE -> scope.launch { previewVoice(useClipWhenOn = true) }
             ACTION_TEST_SYSTEM_VOICE -> scope.launch { previewVoice(useClipWhenOn = false) }
             ACTION_SCHEDULE_TICK -> scope.launch { handleScheduleTick(intent.getStringExtra(EXTRA_SCHEDULE_KIND)) }
+            ACTION_PREVIEW_POOL -> scope.launch { previewPool(intent.getStringExtra(EXTRA_POOL_ID)) }
             ACTION_PAUSE_REFRESH -> {
                 Log.i(TAG, "pause refresh fired")
                 if (inForeground) refreshNotification()
@@ -318,6 +439,9 @@ class CompanionService : Service() {
         runCatching { unregisterReceiver(batteryReceiver) }
         runCatching { unregisterReceiver(deviceReceiver) }
         runCatching { unregisterReceiver(headsetReceiver) }
+        runCatching { unregisterReceiver(storageReceiver) }
+        runCatching { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(networkCallback) }
+        runCatching { audioManager?.unregisterAudioDeviceCallback(audioDeviceCallback) }
         runCatching { getSystemService(AlarmManager::class.java)?.cancel(pauseRefreshPendingIntent()) }
         scope.cancel()
         voice.shutdown()
@@ -354,6 +478,11 @@ class CompanionService : Service() {
     }
 
     private suspend fun handle(event: TriggerEvent) {
+        // Never talk over a ringing phone or a call, whatever the trigger asked for.
+        if (phoneInCall()) {
+            Log.i(TAG, "call in progress; skipped ${event.kind.name}")
+            return
+        }
         val current = store.settings.first()
         // The phone's own silence wins over the companion for automatic triggers: silent or
         // vibrate, or Do Not Disturb, and the companion keeps quiet. Manual and voice tests
@@ -367,16 +496,32 @@ class CompanionService : Service() {
         store.saveState(pick.state)
         val spoke = speakWithFocus { voice.speak(pick.line, current.voice) }
         if (spoke) {
-            store.setLastLine(pick.line.text)
+            val display = pick.line.displayText(current.voice)
+            store.setLastLine(display)
             store.addHistory(
                 HistoryEntry(
                     atMillis = event.atMillis,
                     kind = event.kind,
                     lineId = pick.line.id,
-                    text = pick.line.text,
+                    text = display,
                 )
             )
         }
+    }
+
+    /**
+     * "Hear a line" from the app's trigger rows: plays a random line from the pool through
+     * the active voice, ignoring gates and cooldowns, without touching engine state or
+     * history — an audition, not a trigger.
+     */
+    private suspend fun previewPool(poolId: String?) {
+        if (poolId.isNullOrBlank() || phoneInCall()) return
+        val current = store.settings.first()
+        val pool = library.pool(poolId) ?: return
+        val personaTone = current.voice.persona.tone
+        val eligible = if (personaTone == null) pool.lines else pool.lines.filter { it.tone == personaTone }
+        val line = eligible.ifEmpty { pool.lines }.randomOrNull() ?: return
+        speakWithFocus { voice.speak(line, current.voice) }
     }
 
     /**
@@ -385,6 +530,7 @@ class CompanionService : Service() {
      * The separate "Test system voice" always exercises system TTS.
      */
     private suspend fun previewVoice(useClipWhenOn: Boolean) {
+        if (phoneInCall()) return
         val current = store.settings.first()
         if (useClipWhenOn && current.voice.useClips) {
             val preview = library.pool(MANUAL_POOL)?.lines?.firstOrNull()
@@ -405,13 +551,28 @@ class CompanionService : Service() {
             TriggerKind.SCHEDULED_NIGHT -> current.scheduledNightMinuteOfDay
             else -> return
         }
+        val daysMask = when (kind) {
+            TriggerKind.SCHEDULED_MORNING -> current.scheduledMorningDays
+            TriggerKind.SCHEDULED_NIGHT -> current.scheduledNightDays
+            else -> return
+        }
         val now = System.currentTimeMillis()
-        if (current.companionEnabled && withinScheduleGrace(now, minute)) {
+        if (current.companionEnabled && isScheduledDay(now, daysMask) && withinScheduleGrace(now, minute)) {
             emit(kind)
         } else {
-            Log.i(TAG, "schedule ${kind.name} arrived outside its grace window; skipped")
+            Log.i(TAG, "schedule ${kind.name} skipped: disabled, off-day, or outside its grace window")
         }
         scheduleAlarms()
+    }
+
+    private fun phoneInCall(): Boolean {
+        val mode = when (audioManager?.mode) {
+            AudioManager.MODE_RINGTONE -> AudioMode.RINGING
+            AudioManager.MODE_IN_CALL -> AudioMode.IN_CALL
+            AudioManager.MODE_IN_COMMUNICATION -> AudioMode.IN_COMMUNICATION
+            else -> AudioMode.NORMAL
+        }
+        return isCallMode(mode)
     }
 
     private fun phoneIsQuiet(): Boolean {
@@ -449,13 +610,14 @@ class CompanionService : Service() {
         val now = System.currentTimeMillis()
         for (slot in scheduleSlots(settings)) {
             val pending = schedulePendingIntent(slot.kind)
-            if (!settings.companionEnabled || !settings.isPoolEnabled(slot.kind.poolId)) {
+            val noDays = slot.daysMask and ALL_DAYS_MASK == 0
+            if (!settings.companionEnabled || !settings.isPoolEnabled(slot.kind.poolId) || noDays) {
                 manager.cancel(pending)
                 continue
             }
-            val next = nextScheduleOccurrence(now, slot.minuteOfDay)
+            val next = nextScheduleOccurrence(now, slot.minuteOfDay, daysMask = slot.daysMask)
             manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, pending)
-            Log.i(TAG, "scheduled ${slot.kind.name} at $next")
+            Log.i(TAG, "scheduled ${slot.kind.name} at $next (days=${slot.daysMask})")
         }
     }
 

@@ -1,5 +1,66 @@
 # Changelog
 
+## 0.5.0 — 2026-12-27
+
+- **Seven new triggers** — `battery_critical` (battery at or below 5% while unplugged;
+  outranks the low warning when both thresholds are crossed in one reading),
+  `storage_low` (`ACTION_DEVICE_STORAGE_LOW`), `wifi_connected` / `wifi_disconnected`
+  (default-network callback: the default network becoming or ceasing to be Wi-Fi),
+  `bluetooth_connected` / `bluetooth_disconnected` (Bluetooth audio output appearing or
+  disappearing via `AudioDeviceCallback`), and `screen_on_late` (screen waking inside the
+  late-night window; exempt from quiet hours like the late-night unlock, mute still
+  applies). Edges are computed by pure functions in `domain/WifiSignal.kt`,
+  `domain/BluetoothSignal.kt` and `screenOnTrigger()` in `domain/UnlockSignal.kt`; the
+  baseline reading at registration never fires.
+- **ACCESS_NETWORK_STATE permission** — needed for the connectivity callback. The manifest
+  now declares seven permissions and still no INTERNET; the comment above the permission
+  says so, `ManifestTest` pins the exact allowlist, and `ci.yml` greps the merged manifest
+  for INTERNET after `assembleDebug`.
+- **Calls are silent** — speech is skipped while the phone is ringing or in a call
+  (`AudioManager` mode `MODE_RINGTONE` / `MODE_IN_CALL` / `MODE_IN_COMMUNICATION`, pure
+  `isCallMode()` in `domain/Environment.kt`). Applies to automatic triggers, the manual
+  button, pool previews and voice tests.
+- **Schedule day masks** — each daily nudge gets a Mon–Sun chip row; the mask is stored as
+  a seven-bit int (`ScheduleSlot.daysMask`, bit 0 = Monday). `nextScheduleOccurrence()`
+  skips days that are switched off, an empty mask cancels that alarm, and an alarm that
+  fires on an off-day (e.g. after a timezone change) is skipped.
+- **Per-pool cooldown overrides** — every trigger row shows its cooldown; tapping it opens
+  a menu (Off, 1m, 5m, 15m, 30m, 1h, 4h, 10h, 1d). Overrides live in
+  `Settings.poolCooldownSeconds`; `Settings.cooldownFor()` falls back to the library
+  default.
+- **Hear a line** — a play button on every trigger row plays a random line from that pool
+  through the active voice (respecting the persona filter), ignoring gates and cooldowns
+  and without touching engine state or history. New `ACTION_PREVIEW_POOL` in
+  `CompanionService`.
+- **More snooze choices** — 15 min, 1 h and 4 h buttons plus "Pause until HH:mm" (the
+  quiet-hours end) in the app; the notification keeps Snooze 1h.
+- **Speech volume** — a slider (20–100%) scales clip playback volume (`MediaPlayer`
+  `setVolume`) and the system TTS volume (`KEY_PARAM_VOLUME`) without touching the
+  phone's media volume.
+- **Voice packs: seven, two languages** — English: Amy, Ryan (US), Alan (GB), Cori (GB).
+  Telugu: Maya, Padmavathi, Venkatesh. The voice card groups packs by language and shows
+  the Telugu line in "Last said" and history while a Telugu pack is active with clips on
+  (`SassLine.displayText()`). `tools/render_clips.py` gained `--lang te` (reads
+  `text_te`) and `--jobs N` parallel workers.
+- **Content: 504 lines, 24 per pool** — every existing pool grew to 24 lines (6 per
+  tone: deadpan, cheeky, warm, blunt) and seven new pools were added; all 504 lines carry
+  a Telugu `text_te` field. 14 → 21 pools, 180 → 504 lines. All 3,528 clips re-rendered
+  offline (7 packs × 504 lines, Opus 48 kHz mono).
+- **MainScreen split** — the single 676-line `MainScreen.kt` is now one file per card
+  (`CompanionSection`, `HistorySection`, `BackgroundSection`, `TriggersSection`,
+  `ThresholdsSection`, `WindowsSection`, `ScheduleSection`, `QuietHoursSection`,
+  `VoiceSection`, `TriggerRows`) plus shared `Components.kt` and `MainActions.kt`.
+- **Release notes from the CHANGELOG** — `release.yml` extracts the `## <version>`
+  section of `CHANGELOG.md` and uses it as the GitHub release body.
+- **Tests** — Robolectric 4.18.1 (`testImplementation`, `unitTests.isIncludeAndroidResources`)
+  for `ScheduleReceiverTest` (goAsync settings check, forwarding to the service) and
+  `CompanionServiceTest` (call gate, silent-ringer gate, snooze command, alarm day
+  masks); new unit tests for the Wi-Fi/Bluetooth/screen-on signals, day masks, critical
+  battery tier, `isCallMode`, `cooldownFor`, pool-cooldown overrides, `displayText`;
+  `ManifestTest` pins the seven permissions and no INTERNET; `LibraryAssetTest` now
+  requires 24 lines per pool, exactly 6 per tone, and Telugu script in `text_te`.
+- Version 0.5.0 / versionCode 7.
+
 ## 0.4.2 — 2026-12-27
 
 - **Dependency refresh** — Kotlin 2.5.0 (Android + Compose + serialization plugins),

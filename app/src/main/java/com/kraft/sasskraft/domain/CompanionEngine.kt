@@ -34,7 +34,8 @@ class CompanionEngine(
             if (!event.kind.exemptFromQuietHours && settings.isQuietAt(event.minuteOfDay)) return null
             if (event.atMillis - state.lastSpokenAt < settings.globalCooldownSeconds * 1000L) return null
             val lastPool = state.lastSpokenByPool[pool.id]
-            if (lastPool != null && event.atMillis - lastPool < pool.cooldownSeconds * 1000L) return null
+            val cooldownSeconds = settings.cooldownFor(pool.id, pool.cooldownSeconds)
+            if (lastPool != null && event.atMillis - lastPool < cooldownSeconds * 1000L) return null
         }
 
         // The persona narrows the pool to one tone; every pool carries all four tones, and an
