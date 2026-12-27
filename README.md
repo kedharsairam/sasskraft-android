@@ -15,8 +15,8 @@ A pocket companion that talks back. It speaks from bundled offline clips (or the
 </p>
 
 <p align="center">
-  <img src="docs/triggers.png" alt="History and triggers" width="210">
-  <img src="docs/schedule.png" alt="Daily schedule and quiet gate" width="210">
+  <img src="docs/triggers.png" alt="Trigger categories" width="210">
+  <img src="docs/schedule.png" alt="Daily schedule" width="210">
   <img src="docs/voice.png" alt="Voice packs and persona" width="210">
 </p>
 
@@ -62,6 +62,8 @@ A screen-on only counts when it happens inside the late-night window (`screenOnT
 
 ### Controls in the app
 
+Four tabs — **Now** (status, Say something, Companion, Mute, snooze, last said, History), **Triggers** (global cooldown and five categories), **Voice** and **Settings** — with detail pages pushed inside each tab (History, Battery & charging, Connections, Screen & unlock, Daily schedule, Storage, Persona, System voice, About). Grouped inset cards on the system grouped background with a large title that collapses to an inline bar on scroll; the coral accent is `#FF6B4A` on the dark scheme and `#C2411F` on light (5.2:1 on white); grouped switches, sliders, day chips and action sheets are drawn in-house in the Apple HIG proportions (`SassSwitch`, `SassSlider`, `DayToggles`, `SassSheet`), navigation and tab glyphs are the app's own (`SassIcons`), and content is capped at 600dp and centred on wide windows. Reduce Motion collapses transitions to a fade.
+
 - **Snooze / pause** — Snooze 15 min, 1 h or 4 h from the app, "Pause until HH:mm" (the quiet-hours end), Resume; the notification action is Snooze 1h. While paused, automatic triggers stay quiet; the "Say something" button still speaks. The notification shows "Paused until HH:mm", and its second action becomes **Resume** while paused (it is Snooze otherwise).
 - **Notification actions** — Mute/Unmute, Snooze 1h/Resume, and Say something.
 - **Per-trigger controls** — every trigger row has a switch (a disabled pool is skipped before any cooldown is touched), a cooldown button showing the effective cooldown (tap to override: Off, 1m, 5m, 15m, 30m, 1h, 4h, 10h, 1d — Off means no per-pool cooldown), and a play button that speaks a random line from that pool through the active voice without touching engine state or history.
@@ -69,7 +71,7 @@ A screen-on only counts when it happens inside the late-night window (`screenOnT
 - **Daily schedule** — morning and night nudge times, each with a Mon–Sun day-chip row. The running companion sets two allow-while-idle alarms and only speaks if the alarm lands within 30 minutes of its time (Doze can delay it), on a day switched on in the mask; an empty mask cancels that alarm. The night nudge is exempt from quiet hours; mute still silences it.
 - **Quiet when phone is silent** — automatic triggers stay silent while the phone is in silent or vibrate mode or under Do Not Disturb (the phone's own silence wins), and nothing speaks while the phone is ringing or in a call. Manual, pool previews and voice tests are explicit requests and bypass the silent-phone gate.
 - **Windows and cooldown** — morning and late-night unlock windows are time pickers; global cooldown is 30 s / 1 min / 2 min / 5 min. Quiet hours remain editable (default 22:00–07:00).
-- **Voice** — pick a rendered voice pack (English: Amy, Ryan, Alan, Cori; Telugu: Maya, Padmavathi, Venkatesh), a persona (Balanced, Deadpan, Cheeky, Warm, Blunt — a tone filter over the existing library), a speech volume (20–100%, scales the line so it arrives quieter than what is playing without touching media volume), an installed offline English system voice, base pitch (0.7–1.3) and base rate (0.6–1.4), toggle pre-rendered clips, and press **Test voice** (exercises the clip path when clips are on) or **Test system voice** (always system TTS). When clips are on, the system-voice controls are dimmed with a note that they are only used as fallback. With a Telugu pack selected and clips on, "Last said" and history show the Telugu line (`text_te`) that was spoken.
+- **Voice** — pick a rendered voice pack (English: Amy, Ryan, Alan, Cori; Telugu: Maya, Padmavathi, Venkatesh), a persona (Balanced, Deadpan, Cheeky, Warm, Blunt — a tone filter over the existing library), a speech volume (20–100%, scales the line so it arrives quieter than what is playing without touching media volume), an installed offline English system voice, base pitch (0.7–1.3) and base rate (0.6–1.4), toggle pre-rendered clips, and press **Test voice** (exercises the clip path when clips are on) or **Test system voice** (always system TTS). When clips are on, the System voice page notes that it is only used as a fallback. With a Telugu pack selected and clips on, "Last said" and history show the Telugu line (`text_te`) that was spoken.
 - **History** — the last 50 spoken lines with their time, trigger and text; clear it with one button.
 - **Quick Settings tile** — tap the SassKraft tile to start the companion when it is off, or to toggle mute while it is on. Subtitle shows Off / Listening / Muted / Paused.
 - **Background** — on aggressive battery managers the Background card asks once to exempt the app from battery optimization, so the watcher survives the night.
@@ -93,6 +95,8 @@ Every one of the 504 lines has a clip in each of seven voice packs:
 | Venkatesh | Telugu (male) | `te_IN-venkatesh-medium` | `te_venkatesh` |
 
 Clips live at `app/src/main/assets/clips/<asset dir>/<line id>.ogg` (Ogg Opus, 48 kHz mono, `compression_level=0.95`). English packs speak the English `text`, Telugu packs speak `text_te`. They are rendered offline from the library JSON by `tools/render_clips.py` using [piper-tts](https://github.com/OHF-Voice/piper1-gpl) with the models above, the tone applied as a `length_scale` offset, and the native 22.05 kHz audio resampled to 48 kHz (Opus only accepts 8/12/16/24/48 kHz). `ClipVoiceEngine` plays `assets/clips/<voice pack>/<line>.ogg` with `MediaPlayer`; the `.ogg` assets are stored uncompressed (`androidResources { noCompress += "ogg" }`) so `AssetFileDescriptor` playback works. If a clip is missing, clips are switched off, or playback fails, `AndroidTtsEngine` speaks the line instead.
+
+Each clip also ships a 48-step RMS loudness envelope in `app/src/main/assets/envelopes/<pack>.txt` (`lineId,base64(48 bytes)`, computed from the clip audio with `soundfile`). `ClipEnvelopes` samples the envelope at the player's position so the voice bars on the Now tab follow the loudness of the line actually being spoken; `AndroidTtsEngine` uses the TTS `onRangeStart` word-boundary callback as its fallback. `SpeechActivity` carries the speaking flag and amplitude to the UI, which adds the **Speaking** state alongside Listening, Paused and Muted.
 
 Re-rendering clips (needs network once to fetch the voice models from `huggingface.co/rhasspy/piper-voices`):
 
@@ -138,17 +142,22 @@ app/src/main/java/com/kraft/sasskraft/
 │   ├── LibraryLoader.kt     assets/sass_library.json -> SassLibrary
 │   ├── SassStore.kt         DataStore: settings, engine state, last line, history
 │   └── voice/               VoiceEngine + AndroidTtsEngine + ClipVoiceEngine
-│                            + TtsVoiceCatalog + VoiceEngines
+│                            + TtsVoiceCatalog + VoiceEngines + ClipEnvelopes
+│                            (48-step RMS envelopes from assets/envelopes/) + SpeechActivity
 ├── service/
 │   ├── CompanionService.kt  foreground service, receivers, notification, alarms, audio focus
 │   ├── BootReceiver.kt      resumes the companion after boot when the user left it on
 │   ├── ScheduleReceiver.kt  receives daily schedule alarms and hands them to the service
 │   └── SassTileService.kt   Quick Settings tile (start / mute)
-├── presentation/  Compose UI: MainScreen + one file per card (Companion, History,
-│                  Background, Triggers, Thresholds, Windows, Schedule, QuietHours, Voice),
-│                  TriggerRows, Components, MainActions, MainViewModel
-└── ui/theme/      SassKraftColors (coral accent) + SassKraftTheme on Kraft type scale
+├── presentation/  Compose UI: MainScreen (four tabs + Page stack), NowScreen,
+│                  TriggersScreens, VoiceScreens, SettingsScreens, HistoryScreen,
+│                  Components (RootScreen/DetailScreen scaffolds, grouped rows, SassSwitch,
+│                  SassSlider, DayToggles, VoiceBars, SassSheet, SassTabBar), TriggerRows,
+│                  Formats, MainActions, MainViewModel
+└── ui/            theme/ SassKraftColors (coral accent) + SassKraftTheme on the Kraft type
+                   scale + SassMetrics; icons/ SassIcons (in-house tab and nav glyphs)
 tools/render_clips.py        offline clip renderer (piper-tts + soundfile + scipy)
+app/src/main/assets/envelopes/   48-step RMS loudness envelopes, one file per voice pack
 ```
 
 Built on the shared [kraft-foundation](https://github.com/kedharsairam/kraft-foundation) (kraft-ui + kraft-core) at Kraft Standard **1.0.0**.
@@ -179,6 +188,8 @@ Pushing a `vX.Y.Z` tag runs `.github/workflows/release.yml`: checks the tag matc
 ## Verified on device
 
 Realme RMX3998 / Android 16 (API 36):
+
+- 0.6.0 (2026-12-28): installed in place over 0.5.0 (versionCode 8, data preserved). The four-tab redesign was checked screen by screen in dark and light themes (Now, Triggers and every category, History, Voice, Persona, System voice, Settings, About, the snooze and picker sheets): the status hero switches between Listening, Paused, Muted, Stopped and Speaking, and its voice bars follow the precomputed clip envelope (frame-by-frame bar heights tracked a 3 s clip). A uiautomator audit of labels and 44dp targets reported 0 findings; TalkBack traversal with focus highlight and `SpeechControllerImpl` speech events verified on Now, Voice and the Snooze sheet. Landscape (2400×1080) and an 800×1280dp tablet window both keep content and tab bar capped at 600dp and centred. `testDebugUnitTest` 136/136, `lintDebug` two accepted warnings (BatteryLife, ObsoleteSdkInt), kraft-lint 0 errors.
 
 - 0.4.2 (2026-12-27): installed in place over 0.4.1 (versionCode 6, data preserved). Companion running as a `specialUse` foreground service with the 23:30 / 08:00 alarms armed and the notification actions intact. A simulated battery-low (`adb shell dumpsys battery set level 5`) fired a line; `dumpsys audio` logged `requestAudioFocus ... req=3` (`AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK`) followed by `abandonAudioFocus()` about 4 seconds later. Ducking against actually playing music and physical headset plug/unplug still need a hardware pass — the phone was on the lock screen and shell cannot send the protected `HEADSET_PLUG` broadcast.
 

@@ -14,8 +14,6 @@
     <string name="paused_until">Paused until %1$s</string>
     <string name="pause_until">Pause until %1$s</string>
     <string name="say_something">Say something</string>
-    <string name="start_companion">Start companion</string>
-    <string name="stop_companion">Stop companion</string>
     <string name="muted_label">Mute</string>
     <string name="quiet_hours_label">Quiet hours</string>
     <string name="quiet_hours_from">From</string>
@@ -27,9 +25,7 @@
     <string name="history_label">History</string>
     <string name="history_empty">Nothing said yet.</string>
     <string name="clear_history">Clear history</string>
-    <string name="status_running">Companion is running in the background.</string>
     <string name="status_stopped">Companion is stopped.</string>
-    <string name="automation_note">Battery critical, low, full or hot, charger in and out, headset and Bluetooth in and out, Wi-Fi on and off, storage low, unlock, morning, late night, screen on and off and daily schedule events wake her up.</string>
     <string name="background_label">Background</string>
     <string name="background_hint">Your phone\'s battery manager can stop the companion while it sleeps. Allow background running to keep the battery triggers alive.</string>
     <string name="allow_background">Allow background running</string>
@@ -70,9 +66,7 @@
     <string name="schedule_morning">Morning nudge</string>
     <string name="schedule_night">Night nudge</string>
     <string name="schedule_hint">Fires on the days you pick while the companion is on. The night nudge ignores quiet hours; mute still silences it. A late alarm is skipped after 30 minutes.</string>
-    <string name="voice_label">Voice</string>
     <string name="use_clips_hint">Pre-rendered clips built per tone. Turn off to use the system text-to-speech.</string>
-    <string name="voice_pack_label">Voice pack</string>
     <string name="language_english">English</string>
     <string name="language_telugu">Telugu</string>
     <string name="voice_pack_amy">Amy</string>
@@ -100,4 +94,49 @@
     <string name="tile_on">Listening</string>
     <string name="tile_muted">Muted</string>
     <string name="tile_paused">Paused</string>
+
+    <!-- Navigation -->
+    <string name="tab_now">Now</string>
+    <string name="tab_triggers">Triggers</string>
+    <string name="tab_voice">Voice</string>
+    <string name="tab_settings">Settings</string>
+    <string name="back">Back</string>
+
+    <!-- Now -->
+    <string name="state_listening">Listening</string>
+    <string name="state_muted">Muted</string>
+    <string name="state_paused">Paused</string>
+    <string name="state_stopped">Stopped</string>
+    <string name="state_speaking">Speaking</string>
+    <string name="state_speaking_subtitle">Saying a line right now.</string>
+    <string name="companion_label">Companion</string>
+    <string name="companion_running_note">Running in the background</string>
+    <string name="companion_stopped_note">Not running</string>
+    <string name="snooze_15m">15 minutes</string>
+    <string name="snooze_1h">1 hour</string>
+    <string name="snooze_4h">4 hours</string>
+    <string name="snooze_hint">Pause automatic triggers for a while. Say something still speaks.</string>
+
+    <!-- Triggers -->
+    <string name="category_battery">Battery &amp; charging</string>
+    <string name="category_connections">Connections</string>
+    <string name="category_screen">Screen &amp; unlock</string>
+    <string name="category_storage">Storage</string>
+    <string name="cooldown_value">Cooldown: %1$s</string>
+    <string name="schedule_time">Time</string>
+    <string name="category_all_on">All on</string>
+    <string name="category_on_of">%1$d of %2$d on</string>
+    <string name="trigger_section">Triggers</string>
+
+    <!-- Voice -->
+    <string name="voice_clips_label">Voice clips</string>
+
+    <!-- Settings -->
+    <string name="silence_label">Silence</string>
+    <string name="background_allowed">Allowed</string>
+    <string name="background_section">Background running</string>
+    <string name="about_label">About</string>
+    <string name="version_label">Version</string>
+    <string name="privacy_label">Privacy</string>
+    <string name="privacy_value">Offline by design. No accounts, no telemetry, no INTERNET permission. Nothing leaves the phone.</string>
 </resources>

@@ -7,10 +7,10 @@ package com.kraft.sasskraft.presentation
 import androidx.annotation.StringRes
 import com.kraft.sasskraft.R
 
-/** One row in the Triggers card: the pool it switches and its label. */
+/** One row in the Triggers list: the pool it switches and its label. */
 internal data class TriggerRow(val poolId: String, @param:StringRes val label: Int)
 
-/** Every automatic pool, in the order the Triggers card lists them. Manual is not a switch. */
+/** Every automatic pool, with the label the app shows for it. Manual is not a switch. */
 internal val triggerRows: List<TriggerRow> = listOf(
     TriggerRow("battery_critical", R.string.trigger_battery_critical),
     TriggerRow("battery_low", R.string.trigger_battery_low),
@@ -33,3 +33,16 @@ internal val triggerRows: List<TriggerRow> = listOf(
     TriggerRow("scheduled_morning", R.string.trigger_scheduled_morning),
     TriggerRow("scheduled_night", R.string.trigger_scheduled_night),
 )
+
+/** Pool ids grouped by the trigger category screen that owns them. */
+internal val batteryPools = listOf(
+    "battery_critical", "battery_low", "battery_full", "battery_hot",
+    "charging_started", "charging_stopped",
+)
+internal val connectionPools = listOf(
+    "headset_plugged", "headset_unplugged", "bluetooth_connected",
+    "bluetooth_disconnected", "wifi_connected", "wifi_disconnected",
+)
+internal val screenPools = listOf("morning", "late_night", "screen_on_late", "unlock", "idle")
+internal val schedulePools = listOf("scheduled_morning", "scheduled_night")
+internal val storagePools = listOf("storage_low")

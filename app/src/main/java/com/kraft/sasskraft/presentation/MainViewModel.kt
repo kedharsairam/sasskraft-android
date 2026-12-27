@@ -17,6 +17,7 @@ import androidx.lifecycle.viewModelScope
 import com.kraft.core.KraftResult
 import com.kraft.sasskraft.data.LibraryLoader
 import com.kraft.sasskraft.data.SassStore
+import com.kraft.sasskraft.data.voice.SpeechActivity
 import com.kraft.sasskraft.data.voice.TtsVoiceCatalog
 import com.kraft.sasskraft.domain.HistoryEntry
 import com.kraft.sasskraft.domain.Persona
@@ -46,6 +47,10 @@ data class UiState(
     val history: List<HistoryEntry> = emptyList(),
     /** Library default cooldown per pool, in seconds; the basis for a pool's cooldown button. */
     val poolCooldownDefaults: Map<String, Int> = emptyMap(),
+    /** True while the voice engine is actually playing a line (clip or system TTS). */
+    val speaking: Boolean = false,
+    /** Loudness 0..1 of the line being spoken, from the clip envelope or TTS word ranges. */
+    val speechAmplitude: Float = 0f,
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -78,8 +83,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
 
     val uiState: StateFlow<UiState> =
-        combine(baseState, store.history) { state, history ->
-            state.copy(history = history)
+        combine(
+            baseState,
+            store.history,
+            SpeechActivity.speaking,
+            SpeechActivity.amplitude,
+        ) { state, history, speaking, amplitude ->
+            state.copy(history = history, speaking = speaking, speechAmplitude = amplitude)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UiState())
 
     private val app: Application get() = getApplication()

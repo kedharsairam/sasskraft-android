@@ -13,6 +13,7 @@ import com.kraft.sasskraft.domain.SassLine
 import com.kraft.sasskraft.domain.VoiceProfile
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -34,6 +35,7 @@ class ClipVoiceEngine(
     private val fallback: VoiceEngine,
 ) : VoiceEngine {
     private val assets: AssetManager = context.applicationContext.assets
+    private val envelopes = ClipEnvelopes(context.applicationContext.assets)
     private val mutex = Mutex()
 
     override suspend fun speak(line: SassLine, profile: VoiceProfile): Boolean {
@@ -72,15 +74,34 @@ class ClipVoiceEngine(
             player.prepare()
             val level = volume.coerceIn(0f, 1f)
             player.setVolume(level, level)
-            Log.i(TAG, "clip pack=$pack line=$lineId ms=${player.duration}")
+            val durationMs = player.duration
+            Log.i(TAG, "clip pack=$pack line=$lineId ms=$durationMs")
+            val envelope = envelopes.envelope(pack, lineId)
             player.start()
-            withTimeoutOrNull(CLIP_TIMEOUT_MILLIS) { done.await() } ?: false
+            SpeechActivity.set(true)
+            withTimeoutOrNull(CLIP_TIMEOUT_MILLIS) {
+                while (!done.isCompleted) {
+                    val position = runCatching { player.currentPosition }.getOrDefault(0)
+                    SpeechActivity.setAmplitude(amplitudeAt(envelope, position, durationMs))
+                    delay(AMPLITUDE_POLL_MILLIS)
+                }
+                true
+            } ?: false
         } catch (e: Exception) {
             Log.w(TAG, "clip failed line=$lineId", e)
             false
         } finally {
+            SpeechActivity.set(false)
             runCatching { player.release() }
         }
+    }
+
+    /** Loudness 0..1 at [positionMs] into a clip of [durationMs], from the precomputed envelope. */
+    private fun amplitudeAt(envelope: ByteArray?, positionMs: Int, durationMs: Int): Float {
+        if (envelope == null || envelope.isEmpty() || durationMs <= 0) return FALLBACK_AMPLITUDE
+        val fraction = (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)
+        val index = (fraction * (envelope.size - 1)).toInt().coerceIn(0, envelope.size - 1)
+        return (envelope[index].toInt() and 0xFF) / 255f
     }
 
     override fun shutdown() {
@@ -92,5 +113,7 @@ class ClipVoiceEngine(
         private const val CLIP_DIR = "clips/"
         private const val CLIP_EXT = ".ogg"
         private const val CLIP_TIMEOUT_MILLIS = 20_000L
+        private const val AMPLITUDE_POLL_MILLIS = 48L
+        private const val FALLBACK_AMPLITUDE = 0.6f
     }
 }

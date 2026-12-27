@@ -1,5 +1,46 @@
 # Changelog
 
+## 0.6.0 — 2026-12-28
+
+- **Redesigned UI — four tabs, Apple HIG-inspired.** The single scroll screen is gone:
+  Now, Triggers, Voice and Settings are separate top-level pages with push/pop detail
+  navigation (`Page`), large titles that collapse to an inline bar on scroll, grouped
+  inset cards on the system background, and a centred 600dp content cap on wide windows.
+- **Custom controls and sheets.** `SassSwitch`, `SassSlider`, day-chip toggles, the
+  status voice bars, an opaque tab bar, and `SassSheet` (thin grabber, bold title,
+  grouped-background container) replace Material defaults; picker rows show a checkmark
+  instead of a navigation chevron. The tab bar, navigation and selection glyphs are
+  drawn in-house (`SassIcons`: waveform, bolt, mic, sliders, back and row chevrons,
+  checkmark, clock, moon, play) at one line weight; only the coloured settings-tile
+  icons still come from the Material set.
+- **Apple-style navigation and press feedback.** Detail pages get the HIG back control —
+  a coral chevron with the parent tab's name (`‹ Triggers`, `‹ Now`) beside a centred
+  title. Rows highlight with a faint fade while held instead of a Material ripple; back,
+  tab and day-chip controls dim or shrink in place; committed presses still tick the
+  haptic. Rows that carry icon tiles (Now's Companion and Mute, quiet hours, trigger
+  categories) get aligned dividers and indented sub-rows, plus leading icon tiles on
+  Companion, Mute, Snooze, Global cooldown and Voice clips; trigger previews sit in a
+  tinted circle. The status hero adds a ring that breathes while listening and follows
+  the speech amplitude while speaking, and display sizes carry slightly tighter
+  tracking.
+- **Contrast fixes.** Light theme primary deepened to `#C2411F` (5.2:1 on white; was
+  2.8:1), icon-tile glyphs picked by tile luminance, and Listening / Paused / Muted
+  colours adapted per theme so text and graphics clear WCAG AA in both themes.
+- **Speech-driven visualizer.** The status bars now follow real loudness: every bundled
+  clip has a precomputed 48-step RMS envelope (`assets/envelopes/<pack>.txt`,
+  `ClipEnvelopes`) sampled at the player's position, system TTS uses the `onRangeStart`
+  word-boundary callback, and a process-wide `SpeechActivity` flag drives the
+  **Speaking** state alongside Listening, Paused and Muted.
+- **Accessibility.** Switch rows are single merged toggle targets (whole row tappable;
+  title, subtitle and state announced once), stand-alone switches and sliders carry
+  content descriptions, day chips announce full day names, and every screen and sheet
+  was audited for labels and 44dp targets (0 findings). TalkBack traversal verified on
+  device across Now, Voice and the Snooze sheet, with speech confirmed.
+- **Wide-screen layout.** Pages and the tab bar are capped at 600dp and centred in
+  landscape and tablet-sized windows; verified in landscape and at 800x1280dp.
+- **Screenshots** (`docs/companion-on.png`, `docs/triggers.png`, `docs/schedule.png`,
+  `docs/voice.png`) refreshed for the new UI.
+
 ## 0.5.0 — 2026-12-27
 
 - **Seven new triggers** — `battery_critical` (battery at or below 5% while unplugged;

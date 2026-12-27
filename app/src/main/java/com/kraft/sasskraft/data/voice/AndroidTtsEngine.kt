@@ -77,17 +77,35 @@ class AndroidTtsEngine(context: Context) : VoiceEngine {
                     .build()
             )
             instance.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                override fun onStart(utteranceId: String?) = Unit
+                override fun onStart(utteranceId: String?) {
+                    SpeechActivity.set(true)
+                    SpeechActivity.setAmplitude(WORD_START_AMPLITUDE)
+                }
+
+                // Word-boundary callback: the engine tells us where in the line it is, so
+                // the visualizer's bars follow the words actually being spoken.
+                override fun onRangeStart(utteranceId: String?, start: Int, end: Int, frame: Int) {
+                    SpeechActivity.setAmplitude(wordAmplitude(end - start))
+                }
+
                 override fun onDone(utteranceId: String?) {
+                    SpeechActivity.set(false)
                     pending?.complete(true)
                 }
 
                 @Deprecated("Deprecated in Java")
                 override fun onError(utteranceId: String?) {
+                    SpeechActivity.set(false)
                     pending?.complete(false)
                 }
 
                 override fun onError(utteranceId: String?, errorCode: Int) {
+                    SpeechActivity.set(false)
+                    pending?.complete(false)
+                }
+
+                override fun onStop(utteranceId: String?, interrupted: Boolean) {
+                    SpeechActivity.set(false)
                     pending?.complete(false)
                 }
             })
@@ -144,8 +162,16 @@ class AndroidTtsEngine(context: Context) : VoiceEngine {
             deferred.await()
         } finally {
             pending = null
+            SpeechActivity.set(false)
         }
     }
+
+    /**
+     * Longer words get a fuller bar: the word's length in characters is the only
+     * per-word intensity the TTS API exposes, and it tracks stress closely enough.
+     */
+    private fun wordAmplitude(wordLength: Int): Float =
+        (WORD_BASE_AMPLITUDE + WORD_CHAR_AMPLITUDE * wordLength).coerceIn(0f, 1f)
 
     private fun applyVoice(instance: TextToSpeech, wanted: String) {
         val target = when {
@@ -160,6 +186,9 @@ class AndroidTtsEngine(context: Context) : VoiceEngine {
 
     companion object {
         private const val TAG = "SassKraftVoice"
+        private const val WORD_START_AMPLITUDE = 0.5f
+        private const val WORD_BASE_AMPLITUDE = 0.35f
+        private const val WORD_CHAR_AMPLITUDE = 0.075f
         private const val MIN_BASE = 0.7f
         private const val MAX_BASE = 1.4f
         private const val MIN_TTS = 0.4f
@@ -167,6 +196,7 @@ class AndroidTtsEngine(context: Context) : VoiceEngine {
     }
 
     override fun shutdown() {
+        SpeechActivity.set(false)
         pending?.complete(false)
         runCatching { tts?.stop() }
         runCatching { tts?.shutdown() }
