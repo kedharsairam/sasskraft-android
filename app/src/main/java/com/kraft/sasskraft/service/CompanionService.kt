@@ -4,17 +4,26 @@
  */
 package com.kraft.sasskraft.service
 
+import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.os.BatteryManager
+import android.os.Build
 import android.os.IBinder
+import android.service.quicksettings.TileService
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -27,17 +36,26 @@ import com.kraft.sasskraft.data.voice.VoiceEngine
 import com.kraft.sasskraft.data.voice.VoiceEngines
 import com.kraft.sasskraft.domain.BatteryReading
 import com.kraft.sasskraft.domain.CompanionEngine
+import com.kraft.sasskraft.domain.HistoryEntry
 import com.kraft.sasskraft.domain.SNOOZE_ONE_HOUR_MILLIS
 import com.kraft.sasskraft.domain.SassLibrary
 import com.kraft.sasskraft.domain.Settings
+import com.kraft.sasskraft.domain.SoundMode
 import com.kraft.sasskraft.domain.TriggerEvent
 import com.kraft.sasskraft.domain.TriggerKind
 import com.kraft.sasskraft.domain.batteryTrigger
+import com.kraft.sasskraft.domain.headsetTrigger
+import com.kraft.sasskraft.domain.isPhoneQuiet
+import com.kraft.sasskraft.domain.nextScheduleOccurrence
+import com.kraft.sasskraft.domain.scheduleSlots
 import com.kraft.sasskraft.domain.unlockTrigger
+import com.kraft.sasskraft.domain.withinScheduleGrace
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -48,11 +66,16 @@ import java.util.Locale
 
 /**
  * The companion's body on Android: a foreground service that listens for battery,
- * charging, screen and unlock broadcasts, asks the [CompanionEngine] whether to say
- * anything, and speaks the line through the [VoiceEngine].
+ * charging, headset, screen, unlock and daily-schedule events, asks the [CompanionEngine]
+ * whether to say anything, and speaks the line through the [VoiceEngine].
  *
  * All mutable state lives inside the service instance. The engine is stateless; what
  * it remembers is persisted in [SassStore], so a restart resumes cleanly.
+ *
+ * Foreground type: on Android 14+ the service runs as `specialUse` rather than
+ * `mediaPlayback` because Android 15 forbids BOOT_COMPLETED receivers from starting a
+ * `mediaPlayback` service — and the whole point of the boot receiver is to resume a
+ * companion the user had switched on. Below API 34 it keeps `mediaPlayback`.
  */
 class CompanionService : Service() {
 
@@ -60,10 +83,21 @@ class CompanionService : Service() {
         const val ACTION_SAY = "com.kraft.sasskraft.action.SAY"
         const val ACTION_TOGGLE_MUTE = "com.kraft.sasskraft.action.TOGGLE_MUTE"
         const val ACTION_SNOOZE = "com.kraft.sasskraft.action.SNOOZE"
+        const val ACTION_RESUME = "com.kraft.sasskraft.action.RESUME"
         const val ACTION_TEST_VOICE = "com.kraft.sasskraft.action.TEST_VOICE"
+        const val ACTION_TEST_SYSTEM_VOICE = "com.kraft.sasskraft.action.TEST_SYSTEM_VOICE"
+        const val ACTION_SCHEDULE_TICK = "com.kraft.sasskraft.action.SCHEDULE_TICK"
+        const val EXTRA_SCHEDULE_KIND = "schedule_kind"
+
+        private const val TAG = "SassKraftService"
         private const val CHANNEL_ID = "companion"
         private const val NOTIFICATION_ID = 1
         private const val TEST_PHRASE = "Testing, testing. This is how I sound."
+        private const val MANUAL_POOL = "manual"
+        private const val EXTRA_HEADPHONE_STATE = "state"
+        private const val HEADPHONE_UNPLUGGED = 0
+        private const val HEADPHONE_PLUGGED = 1
+        private const val SCHEDULE_REQUEST_BASE = 1000
 
         fun intent(context: Context, action: String? = null): Intent =
             Intent(context, CompanionService::class.java).apply {
@@ -73,11 +107,27 @@ class CompanionService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var store: SassStore
+    private lateinit var library: SassLibrary
     private lateinit var voice: VoiceEngine
     private lateinit var engine: CompanionEngine
     private var inForeground = false
     private var settings = Settings()
     private var lastReading: BatteryReading? = null
+    private var headsetPlugged: Boolean? = null
+    private var pauseRefreshJob: Job? = null
+
+    private val audioManager: AudioManager? by lazy { getSystemService(AudioManager::class.java) }
+    private val focusRequest: AudioFocusRequest by lazy {
+        AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build()
+            )
+            .setWillPauseWhenDucked(false)
+            .build()
+    }
 
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -90,10 +140,11 @@ class CompanionService : Service() {
     }
 
     /**
-     * Screen and lock events. ACTION_USER_PRESENT fires when the keyguard is dismissed,
-     * so unlock is classified by the clock ([unlockTrigger]) using the user's morning and
-     * late-night windows: morning, late night, or a plain unlock. ACTION_SCREEN_OFF is
-     * the "put it down" idle trigger.
+     * Screen, lock and clock events. ACTION_USER_PRESENT fires when the keyguard is
+     * dismissed, so unlock is classified by the clock ([unlockTrigger]) using the user's
+     * morning and late-night windows: morning, late night, or a plain unlock.
+     * ACTION_SCREEN_OFF is the "put it down" idle trigger; clock changes re-arm the
+     * daily schedule alarms.
      */
     private val deviceReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -111,7 +162,28 @@ class CompanionService : Service() {
                     )
                 }
                 Intent.ACTION_SCREEN_OFF -> emit(TriggerKind.IDLE)
+                Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED -> scheduleAlarms()
             }
+        }
+    }
+
+    /**
+     * Headset plug/unplug, derived from the sticky ACTION_HEADSET_PLUG broadcast: the
+     * first value read at registration is the baseline and never fires, then only edges
+     * count ([headsetTrigger]).
+     */
+    private val headsetReceiver = object : BroadcastReceiver() {
+        @Suppress("DEPRECATION")
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != AudioManager.ACTION_HEADSET_PLUG) return
+            val state = intent.getIntExtra(EXTRA_HEADPHONE_STATE, -1)
+            val plugged = when (state) {
+                HEADPHONE_PLUGGED -> true
+                HEADPHONE_UNPLUGGED -> false
+                else -> return
+            }
+            headsetTrigger(headsetPlugged, plugged)?.let { emit(it) }
+            headsetPlugged = plugged
         }
     }
 
@@ -119,7 +191,8 @@ class CompanionService : Service() {
      * Battery events are derived from the sticky BATTERY_CHANGED broadcast rather than
      * relying on ACTION_BATTERY_LOW: several OEM builds (including this phone's) do not
      * send the low broadcast reliably. The edge logic lives in the domain
-     * ([batteryTrigger]); the first delivery is the baseline and never speaks.
+     * ([batteryTrigger]); the first delivery is the baseline and never speaks. The
+     * thresholds come from Settings.
      */
     private fun onBatteryChanged(intent: Intent) {
         val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
@@ -133,14 +206,19 @@ class CompanionService : Service() {
             full = status == BatteryManager.BATTERY_STATUS_FULL,
             temperatureC = if (rawTemp == Int.MIN_VALUE) null else rawTemp / 10f,
         )
-        batteryTrigger(lastReading, reading)?.let { emit(it) }
+        batteryTrigger(
+            lastReading,
+            reading,
+            lowPercent = settings.lowBatteryPercent,
+            hotC = settings.hotBatteryC,
+        )?.let { emit(it) }
         lastReading = reading
     }
 
     override fun onCreate() {
         super.onCreate()
         store = SassStore(this)
-        val library = when (val loaded = LibraryLoader(assets).load()) {
+        library = when (val loaded = LibraryLoader(assets).load()) {
             is KraftResult.Success -> loaded.data
             is KraftResult.Failure -> SassLibrary(version = 1, pools = emptyMap())
         }
@@ -163,28 +241,47 @@ class CompanionService : Service() {
             IntentFilter().apply {
                 addAction(Intent.ACTION_USER_PRESENT)
                 addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_TIME_CHANGED)
+                addAction(Intent.ACTION_TIMEZONE_CHANGED)
             },
             // EXPORTED, not NOT_EXPORTED: SystemUI (a separate uid) sends USER_PRESENT, so an
             // unexported filter never sees it. Both actions are protected system broadcasts,
             // so no third-party app can spoof them.
             ContextCompat.RECEIVER_EXPORTED,
         )
+        registerHeadsetReceiver()
         scope.launch {
             store.settings.collect { current ->
                 settings = current
                 if (inForeground) refreshNotification()
+                scheduleAlarms()
+                schedulePauseRefresh(current)
+                requestTileRefresh()
+            }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun registerHeadsetReceiver() {
+        val sticky = ContextCompat.registerReceiver(
+            this,
+            headsetReceiver,
+            IntentFilter(AudioManager.ACTION_HEADSET_PLUG),
+            // Protected system broadcast; exported so it is delivered regardless of the sender.
+            ContextCompat.RECEIVER_EXPORTED,
+        )
+        headsetPlugged = sticky?.let { intent ->
+            when (intent.getIntExtra(EXTRA_HEADPHONE_STATE, -1)) {
+                HEADPHONE_PLUGGED -> true
+                HEADPHONE_UNPLUGGED -> false
+                else -> null
             }
         }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         inForeground = true
-        ServiceCompat.startForeground(
-            this,
-            NOTIFICATION_ID,
-            buildNotification(),
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
-        )
+        enterForeground()
         when (intent?.action) {
             ACTION_SAY -> emit(TriggerKind.MANUAL)
             ACTION_TOGGLE_MUTE -> scope.launch {
@@ -197,9 +294,13 @@ class CompanionService : Service() {
                     current.copy(pausedUntilMillis = System.currentTimeMillis() + SNOOZE_ONE_HOUR_MILLIS)
                 )
             }
-            ACTION_TEST_VOICE -> scope.launch {
-                voice.say(TEST_PHRASE, store.settings.first().voice)
+            ACTION_RESUME -> scope.launch {
+                val current = store.settings.first()
+                store.saveSettings(current.copy(pausedUntilMillis = 0L))
             }
+            ACTION_TEST_VOICE -> scope.launch { previewVoice(useClipWhenOn = true) }
+            ACTION_TEST_SYSTEM_VOICE -> scope.launch { previewVoice(useClipWhenOn = false) }
+            ACTION_SCHEDULE_TICK -> scope.launch { handleScheduleTick(intent.getStringExtra(EXTRA_SCHEDULE_KIND)) }
         }
         return START_STICKY
     }
@@ -209,10 +310,24 @@ class CompanionService : Service() {
     override fun onDestroy() {
         runCatching { unregisterReceiver(batteryReceiver) }
         runCatching { unregisterReceiver(deviceReceiver) }
+        runCatching { unregisterReceiver(headsetReceiver) }
+        pauseRefreshJob?.cancel()
         scope.cancel()
         voice.shutdown()
         getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID)
         super.onDestroy()
+    }
+
+    private fun enterForeground() {
+        // On Android 14+ the companion declares itself specialUse: Android 15 forbids
+        // BOOT_COMPLETED from starting a mediaPlayback foreground service, and the boot
+        // receiver must be able to resume the companion. Short lines still play fine.
+        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+        } else {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+        }
+        ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(), type)
     }
 
     private fun emit(kind: TriggerKind) {
@@ -231,11 +346,135 @@ class CompanionService : Service() {
 
     private suspend fun handle(event: TriggerEvent) {
         val current = store.settings.first()
+        // The phone's own silence wins over the companion for automatic triggers: silent or
+        // vibrate, or Do Not Disturb, and the companion keeps quiet. Manual and voice tests
+        // are explicit user requests and bypass this gate.
+        if (!event.kind.bypassesGates && current.obeyRingerMode && phoneIsQuiet()) {
+            Log.i(TAG, "phone quiet; skipped ${event.kind.name}")
+            return
+        }
         val state = store.state.first()
         val pick = engine.next(state, current, event) ?: return
         store.saveState(pick.state)
-        store.setLastLine(pick.line.text)
-        voice.speak(pick.line, current.voice)
+        val spoke = speakWithFocus { voice.speak(pick.line, current.voice) }
+        if (spoke) {
+            store.setLastLine(pick.line.text)
+            store.addHistory(
+                HistoryEntry(
+                    atMillis = event.atMillis,
+                    kind = event.kind,
+                    lineId = pick.line.id,
+                    text = pick.line.text,
+                )
+            )
+        }
+    }
+
+    /**
+     * "Test voice" plays a bundled clip when clips are on (so it actually tests the path
+     * the companion uses) and falls back to the system voice phrase when clips are off.
+     * The separate "Test system voice" always exercises system TTS.
+     */
+    private suspend fun previewVoice(useClipWhenOn: Boolean) {
+        val current = store.settings.first()
+        if (useClipWhenOn && current.voice.useClips) {
+            val preview = library.pool(MANUAL_POOL)?.lines?.firstOrNull()
+            if (preview != null) {
+                speakWithFocus { voice.speak(preview, current.voice) }
+                return
+            }
+        }
+        speakWithFocus { voice.say(TEST_PHRASE, current.voice) }
+    }
+
+    private suspend fun handleScheduleTick(kindName: String?) {
+        val kind = TriggerKind.entries.firstOrNull { it.name == kindName } ?: return
+        val current = store.settings.first()
+        settings = current
+        val minute = when (kind) {
+            TriggerKind.SCHEDULED_MORNING -> current.scheduledMorningMinuteOfDay
+            TriggerKind.SCHEDULED_NIGHT -> current.scheduledNightMinuteOfDay
+            else -> return
+        }
+        val now = System.currentTimeMillis()
+        if (current.companionEnabled && withinScheduleGrace(now, minute)) {
+            emit(kind)
+        } else {
+            Log.i(TAG, "schedule ${kind.name} arrived outside its grace window; skipped")
+        }
+        scheduleAlarms()
+    }
+
+    private fun phoneIsQuiet(): Boolean {
+        val manager = audioManager ?: return false
+        val mode = when (manager.ringerMode) {
+            AudioManager.RINGER_MODE_SILENT -> SoundMode.SILENT
+            AudioManager.RINGER_MODE_VIBRATE -> SoundMode.VIBRATE
+            else -> SoundMode.NORMAL
+        }
+        val notifications = getSystemService(NotificationManager::class.java)
+        val filter = runCatching { notifications?.currentInterruptionFilter }.getOrNull()
+        val dnd = filter != null &&
+            filter != NotificationManager.INTERRUPTION_FILTER_ALL &&
+            filter != NotificationManager.INTERRUPTION_FILTER_UNKNOWN
+        return isPhoneQuiet(mode, dnd)
+    }
+
+    /** Requests transient audio focus so music ducks for the line, and abandons it after. */
+    private suspend fun speakWithFocus(block: suspend () -> Boolean): Boolean {
+        val manager = audioManager ?: return block()
+        val granted = manager.requestAudioFocus(focusRequest) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        if (!granted) {
+            Log.i(TAG, "audio focus not granted; skipped")
+            return false
+        }
+        return try {
+            block()
+        } finally {
+            manager.abandonAudioFocusRequest(focusRequest)
+        }
+    }
+
+    private fun scheduleAlarms() {
+        val manager = getSystemService(AlarmManager::class.java) ?: return
+        val now = System.currentTimeMillis()
+        for (slot in scheduleSlots(settings)) {
+            val pending = schedulePendingIntent(slot.kind)
+            if (!settings.companionEnabled || !settings.isPoolEnabled(slot.kind.poolId)) {
+                manager.cancel(pending)
+                continue
+            }
+            val next = nextScheduleOccurrence(now, slot.minuteOfDay)
+            manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, pending)
+            Log.i(TAG, "scheduled ${slot.kind.name} at $next")
+        }
+    }
+
+    private fun schedulePendingIntent(kind: TriggerKind): PendingIntent = PendingIntent.getBroadcast(
+        this,
+        SCHEDULE_REQUEST_BASE + kind.ordinal,
+        Intent(this, ScheduleReceiver::class.java)
+            .setAction(ScheduleReceiver.ACTION_SCHEDULE_DUE)
+            .putExtra(ScheduleReceiver.EXTRA_KIND, kind.name),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+
+    private fun schedulePauseRefresh(current: Settings) {
+        pauseRefreshJob?.cancel()
+        val until = current.pausedUntilMillis
+        val now = System.currentTimeMillis()
+        if (until <= now) return
+        pauseRefreshJob = scope.launch {
+            delay(until - now + 250L)
+            if (inForeground) refreshNotification()
+            requestTileRefresh()
+        }
+    }
+
+    private fun requestTileRefresh() {
+        runCatching {
+            TileService.requestListeningState(this, ComponentName(this, SassTileService::class.java))
+        }
     }
 
     private fun createChannel() {
@@ -252,41 +491,39 @@ class CompanionService : Service() {
     }
 
     private fun buildNotification(): Notification {
-        val openIntent = android.app.PendingIntent.getActivity(
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        val openIntent = PendingIntent.getActivity(
             this,
             0,
             Intent(this, MainActivity::class.java),
-            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
+            flags,
         )
-        val muteIntent = android.app.PendingIntent.getService(
-            this,
-            1,
-            intent(this, ACTION_TOGGLE_MUTE),
-            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
-        )
-        val snoozeIntent = android.app.PendingIntent.getService(
-            this,
-            2,
-            intent(this, ACTION_SNOOZE),
-            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
-        )
+        val muteIntent = PendingIntent.getService(this, 1, intent(this, ACTION_TOGGLE_MUTE), flags)
+        val snoozeIntent = PendingIntent.getService(this, 2, intent(this, ACTION_SNOOZE), flags)
+        val resumeIntent = PendingIntent.getService(this, 3, intent(this, ACTION_RESUME), flags)
+        val sayIntent = PendingIntent.getService(this, 4, intent(this, ACTION_SAY), flags)
+        val paused = settings.isPausedAt(System.currentTimeMillis())
         val muteLabel = getString(if (settings.muted) R.string.unmute else R.string.mute)
         val text = when {
-            settings.isPausedAt(System.currentTimeMillis()) ->
-                getString(R.string.notification_paused, formatClock(settings.pausedUntilMillis))
+            paused -> getString(R.string.notification_paused, formatClock(settings.pausedUntilMillis))
             settings.muted -> getString(R.string.notification_muted)
             else -> getString(R.string.notification_listening)
         }
-        return NotificationCompat.Builder(this, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(getString(R.string.app_name))
             .setContentText(text)
             .setContentIntent(openIntent)
-            .addAction(0, muteLabel, muteIntent)
-            .addAction(0, getString(R.string.snooze_one_hour), snoozeIntent)
             .setOngoing(true)
             .setSilent(true)
-            .build()
+        builder.addAction(0, muteLabel, muteIntent)
+        if (paused) {
+            builder.addAction(0, getString(R.string.resume), resumeIntent)
+        } else {
+            builder.addAction(0, getString(R.string.snooze_one_hour), snoozeIntent)
+        }
+        builder.addAction(0, getString(R.string.say_something), sayIntent)
+        return builder.build()
     }
 
     private fun formatClock(millis: Long): String =

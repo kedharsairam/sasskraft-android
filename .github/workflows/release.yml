@@ -65,7 +65,7 @@ jobs:
       - name: Build release APK
         run: ./gradlew assembleRelease --no-daemon
 
-      - name: Rename APK, verify signature, write checksums
+      - name: Rename APK, verify signature, write checksums and verify note
         id: rename
         run: |
           TAG="${{ github.ref_name }}"
@@ -76,6 +76,21 @@ jobs:
           SIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
           "$SIGNER" verify --print-certs "$APK"
           (cd app/build/outputs/apk/release && sha256sum SassKraft-${VERSION}.apk > SHA256SUMS.txt)
+          SIGNER_SHA=$("$SIGNER" verify --print-certs "$APK" 2>/dev/null \
+            | grep -m1 'Signer #1 certificate SHA-256 digest' | sed 's/.*digest: //')
+          SHA=$(awk '{print $1}' app/build/outputs/apk/release/SHA256SUMS.txt)
+          cat > app/build/outputs/apk/release/RELEASE-VERIFY.txt <<EOF
+          SassKraft release verification
+
+          APK: SassKraft-${VERSION}.apk
+          SHA-256: ${SHA}
+          Signer certificate SHA-256: ${SIGNER_SHA}
+
+          Verify before installing:
+            sha256sum -c SHA256SUMS.txt
+            apksigner verify --print-certs SassKraft-${VERSION}.apk
+          EOF
+          cat app/build/outputs/apk/release/RELEASE-VERIFY.txt
 
       - name: Create Release
         uses: softprops/action-gh-release@bf086daee56da7ada83549cda7cd1bdfa0780815 # v3.0.5
@@ -90,7 +105,8 @@ jobs:
             3. Allow "Install from unknown sources" if prompted
 
             ### Notes
-            - Release APK is signed with SassKraft's private release keystore. Verify with `sha256sum -c SHA256SUMS.txt`.
+            - Release APK is signed with SassKraft's private release keystore. Verify with `sha256sum -c SHA256SUMS.txt`; `RELEASE-VERIFY.txt` lists the APK hash and the signer certificate SHA-256.
           files: |
             sasskraft-android/app/build/outputs/apk/release/SassKraft-*.apk
             sasskraft-android/app/build/outputs/apk/release/SHA256SUMS.txt
+            sasskraft-android/app/build/outputs/apk/release/RELEASE-VERIFY.txt

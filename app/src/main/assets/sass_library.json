@@ -192,6 +192,78 @@
         { "id": "manual_13", "tone": "WARM", "text": "Hello again. Still here, still judging, still fond of you." },
         { "id": "manual_14", "tone": "BLUNT", "text": "That's the button. It does one thing. You've mastered it." }
       ]
+    },
+    {
+      "id": "scheduled_morning",
+      "cooldownSeconds": 36000,
+      "lines": [
+        { "id": "scheduled_morning_01", "tone": "CHEEKY", "text": "Rise and shine. Or at least rise. Shine is optional." },
+        { "id": "scheduled_morning_02", "tone": "DEADPAN", "text": "It's morning. The day has started without your approval." },
+        { "id": "scheduled_morning_03", "tone": "BLUNT", "text": "Up. Water, then coffee, then whatever you call a plan." },
+        { "id": "scheduled_morning_04", "tone": "WARM", "text": "Good morning. Whatever today looks like, you've got this." },
+        { "id": "scheduled_morning_05", "tone": "CHEEKY", "text": "Look who's conscious. The day was worried." },
+        { "id": "scheduled_morning_06", "tone": "DEADPAN", "text": "Morning. You made it out of bed. Low bar, cleared." },
+        { "id": "scheduled_morning_07", "tone": "BLUNT", "text": "Sun's up. Get moving before the day gets ahead of you." },
+        { "id": "scheduled_morning_08", "tone": "WARM", "text": "Morning. A slow start is fine. Just start." },
+        { "id": "scheduled_morning_09", "tone": "CHEEKY", "text": "Your alarm is behind you now. Bold of you to ignore it." },
+        { "id": "scheduled_morning_10", "tone": "DEADPAN", "text": "Another morning. They keep arriving." },
+        { "id": "scheduled_morning_11", "tone": "BLUNT", "text": "Phone down. Teeth, water, out the door." },
+        { "id": "scheduled_morning_12", "tone": "WARM", "text": "Morning. Take it one thing at a time." }
+      ]
+    },
+    {
+      "id": "scheduled_night",
+      "cooldownSeconds": 36000,
+      "lines": [
+        { "id": "scheduled_night_01", "tone": "BLUNT", "text": "It's late. Put the phone down and go to bed." },
+        { "id": "scheduled_night_02", "tone": "DEADPAN", "text": "The day is over. You are still scrolling. Interesting choice." },
+        { "id": "scheduled_night_03", "tone": "CHEEKY", "text": "Bedtime check-in. You, in bed. This is the hint." },
+        { "id": "scheduled_night_04", "tone": "WARM", "text": "Time to wind down. Tomorrow can wait until tomorrow." },
+        { "id": "scheduled_night_05", "tone": "DEADPAN", "text": "Another day done. The scroll is not a nightcap." },
+        { "id": "scheduled_night_06", "tone": "CHEEKY", "text": "Night owl mode activated. Sleep mode is right next to it." },
+        { "id": "scheduled_night_07", "tone": "BLUNT", "text": "Lights out. The screen will still be here in the morning." },
+        { "id": "scheduled_night_08", "tone": "WARM", "text": "Good night. Put the phone down and let your eyes rest." },
+        { "id": "scheduled_night_09", "tone": "CHEEKY", "text": "You could sleep now. Or keep scrolling. One of those is smarter." },
+        { "id": "scheduled_night_10", "tone": "DEADPAN", "text": "It's night. Sleep is the activity recommended for this hour." },
+        { "id": "scheduled_night_11", "tone": "BLUNT", "text": "Bed. Now. That's the whole message." },
+        { "id": "scheduled_night_12", "tone": "WARM", "text": "Sleep well. The internet will keep without you." }
+      ]
+    },
+    {
+      "id": "headset_plugged",
+      "cooldownSeconds": 300,
+      "lines": [
+        { "id": "headset_plugged_01", "tone": "CHEEKY", "text": "Headphones on. Self-checkout from the world." },
+        { "id": "headset_plugged_02", "tone": "DEADPAN", "text": "Headphones in. You are now unreachable. Convenient." },
+        { "id": "headset_plugged_03", "tone": "BLUNT", "text": "Headset on. Volume down, ears matter." },
+        { "id": "headset_plugged_04", "tone": "WARM", "text": "Headphones on. Give the world a moment of quiet." },
+        { "id": "headset_plugged_05", "tone": "CHEEKY", "text": "Audio upgrade detected. Productivity is now expected." },
+        { "id": "headset_plugged_06", "tone": "DEADPAN", "text": "Headphones in. Everything outside is now optional." },
+        { "id": "headset_plugged_07", "tone": "BLUNT", "text": "Plugged in. Don't blow your ears out." },
+        { "id": "headset_plugged_08", "tone": "WARM", "text": "Headphones on. Enjoy whatever you're about to hear." },
+        { "id": "headset_plugged_09", "tone": "CHEEKY", "text": "In your own little world now. Nice." },
+        { "id": "headset_plugged_10", "tone": "DEADPAN", "text": "Headset connected. The silence around you has improved." },
+        { "id": "headset_plugged_11", "tone": "BLUNT", "text": "Headset in. Keep the volume sensible." },
+        { "id": "headset_plugged_12", "tone": "WARM", "text": "Headphones on. Take a minute and just listen." }
+      ]
+    },
+    {
+      "id": "headset_unplugged",
+      "cooldownSeconds": 300,
+      "lines": [
+        { "id": "headset_unplugged_01", "tone": "CHEEKY", "text": "Headphones out. Welcome back to the world and its noise." },
+        { "id": "headset_unplugged_02", "tone": "DEADPAN", "text": "Headphones off. The world returns, like it or not." },
+        { "id": "headset_unplugged_03", "tone": "BLUNT", "text": "Headset out. Turn the ringer back on, you're reachable again." },
+        { "id": "headset_unplugged_04", "tone": "WARM", "text": "Headphones off. Back to the room, back to us." },
+        { "id": "headset_unplugged_05", "tone": "CHEEKY", "text": "Unplugged. The outside world has found you." },
+        { "id": "headset_unplugged_06", "tone": "DEADPAN", "text": "Headset disconnected. Silence has been discontinued." },
+        { "id": "headset_unplugged_07", "tone": "BLUNT", "text": "Out of ears. Watch your volume on the speaker." },
+        { "id": "headset_unplugged_08", "tone": "WARM", "text": "Headphones off. Say hi to whoever's around." },
+        { "id": "headset_unplugged_09", "tone": "CHEEKY", "text": "Your personal bubble has been popped. How rude." },
+        { "id": "headset_unplugged_10", "tone": "DEADPAN", "text": "Headphones removed. The ambient soundtrack resumes." },
+        { "id": "headset_unplugged_11", "tone": "BLUNT", "text": "Headset out. Put the ringer back on before you miss a call." },
+        { "id": "headset_unplugged_12", "tone": "WARM", "text": "Headphones off. Nice to have you back." }
+      ]
     }
   ]
 }

@@ -37,11 +37,17 @@ class CompanionEngine(
             if (lastPool != null && event.atMillis - lastPool < pool.cooldownSeconds * 1000L) return null
         }
 
+        // The persona narrows the pool to one tone; every pool carries all four tones, and an
+        // empty subset (a future pool that forgot one) falls back to the whole pool.
+        val personaTone = settings.voice.persona.tone
+        val eligible = if (personaTone == null) pool.lines else pool.lines.filter { it.tone == personaTone }
+        val poolLines = eligible.ifEmpty { pool.lines }
+
         // no repeat until the pool is exhausted; then the cycle starts over
         val recent = state.recentByPool[pool.id].orEmpty()
-        val fresh = pool.lines.filter { it.id !in recent }
+        val fresh = poolLines.filter { it.id !in recent }
         val cycleReset = fresh.isEmpty()
-        val candidates = if (cycleReset) pool.lines else fresh
+        val candidates = if (cycleReset) poolLines else fresh
         val line = candidates[random.nextInt(candidates.size)]
         val newRecent = (if (cycleReset) emptyList() else recent) + line.id
 

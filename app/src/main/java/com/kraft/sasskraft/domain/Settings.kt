@@ -7,6 +7,8 @@ package com.kraft.sasskraft.domain
 /** User preferences. The data layer stores this; the domain only interprets it. */
 data class Settings(
     val muted: Boolean = false,
+    /** True while the companion is on. Persisted so boot and the Quick Settings tile resume it. */
+    val companionEnabled: Boolean = false,
     val quietHoursEnabled: Boolean = true,
     val quietStartMinuteOfDay: Int = 22 * 60,
     val quietEndMinuteOfDay: Int = 7 * 60,
@@ -19,6 +21,14 @@ data class Settings(
     val morningEndMinuteOfDay: Int = MORNING_END_MINUTE,
     val lateNightStartMinuteOfDay: Int = LATE_NIGHT_START_MINUTE,
     val lateNightEndMinuteOfDay: Int = LATE_NIGHT_END_MINUTE,
+    /** Stay silent while the phone is on silent/vibrate or Do Not Disturb (automatic triggers only). */
+    val obeyRingerMode: Boolean = true,
+    /** Battery percentage at or below which the battery-low trigger fires. */
+    val lowBatteryPercent: Int = DEFAULT_LOW_PERCENT,
+    /** Battery temperature in degrees Celsius at or above which the battery-hot trigger fires. */
+    val hotBatteryC: Float = DEFAULT_HOT_C,
+    val scheduledMorningMinuteOfDay: Int = SCHEDULED_MORNING_MINUTE,
+    val scheduledNightMinuteOfDay: Int = SCHEDULED_NIGHT_MINUTE,
     val voice: VoiceProfile = VoiceProfile(),
 ) {
     /** True when [minuteOfDay] (0..1439) falls inside the quiet window, wrapping midnight. */

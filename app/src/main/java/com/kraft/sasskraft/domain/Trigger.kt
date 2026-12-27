@@ -24,10 +24,20 @@ enum class TriggerKind(
     BATTERY_HOT("battery_hot"),
     CHARGING_STARTED("charging_started"),
     CHARGING_STOPPED("charging_stopped"),
+    HEADSET_PLUGGED("headset_plugged"),
+    HEADSET_UNPLUGGED("headset_unplugged"),
     MORNING("morning"),
     LATE_NIGHT("late_night", exemptFromQuietHours = true),
     UNLOCK("unlock"),
     IDLE("idle"),
+
+    /**
+     * Scheduled daily triggers, fired by the alarm the running companion sets. The night
+     * nudge is exempt from quiet hours for the same reason late-night unlock is: the point
+     * is to say goodnight, so a 22:00-07:00 window must not swallow it. Mute still applies.
+     */
+    SCHEDULED_MORNING("scheduled_morning"),
+    SCHEDULED_NIGHT("scheduled_night", exemptFromQuietHours = true),
 
     /** The user tapped "Say something": speaks even when muted or in quiet hours. */
     MANUAL("manual", bypassesGates = true),

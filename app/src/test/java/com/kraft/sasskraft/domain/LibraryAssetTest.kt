@@ -24,6 +24,10 @@ class LibraryAssetTest {
     private val pools = root.getValue("pools").jsonArray.map { it.jsonObject }
     private val clipsDir = File("src/main/assets/clips")
 
+    private val knownIds: Set<String> = pools.flatMap { pool ->
+        pool.getValue("lines").jsonArray.map { it.jsonObject.getValue("id").jsonPrimitive.content }
+    }.toSet()
+
     @Test
     fun every_trigger_kind_has_a_pool() {
         for (kind in TriggerKind.entries) {
@@ -62,13 +66,28 @@ class LibraryAssetTest {
     }
 
     @Test
-    fun every_line_has_a_rendered_clip() {
-        val missing = mutableListOf<String>()
+    fun every_pool_carries_every_tone() {
+        // The persona filter narrows a pool to one tone; a tone with no lines would make
+        // that persona silently fall back to the whole pool in that situation.
         for (pool in pools) {
-            for (line in pool.getValue("lines").jsonArray) {
-                val id = line.jsonObject.getValue("id").jsonPrimitive.content
-                val clip = File(clipsDir, "$id.ogg")
-                if (!clip.isFile || clip.length() < 1024L) missing += id
+            val id = pool.getValue("id").jsonPrimitive.content
+            val tones = pool.getValue("lines").jsonArray
+                .map { it.jsonObject.getValue("tone").jsonPrimitive.content }
+                .toSet()
+            for (tone in Tone.entries) {
+                assertTrue("$id has no ${tone.name} line", tone.name in tones)
+            }
+        }
+    }
+
+    @Test
+    fun every_line_has_a_rendered_clip_in_every_voice_pack() {
+        val missing = mutableListOf<String>()
+        for (pack in VoicePack.entries) {
+            val dir = File(clipsDir, pack.assetDir)
+            for (id in knownIds) {
+                val clip = File(dir, "$id.ogg")
+                if (!clip.isFile || clip.length() < MIN_CLIP_BYTES) missing += "${pack.name}:$id"
             }
         }
         assertTrue("lines without a bundled clip: $missing", missing.isEmpty())
@@ -76,13 +95,32 @@ class LibraryAssetTest {
 
     @Test
     fun no_orphan_clips() {
-        val known = pools.flatMap { pool ->
-            pool.getValue("lines").jsonArray.map { it.jsonObject.getValue("id").jsonPrimitive.content }
-        }.toSet()
-        val orphans = clipsDir.listFiles()
-            ?.map { it.nameWithoutExtension }
-            ?.filter { it !in known }
-            .orEmpty()
+        val orphans = mutableListOf<String>()
+        for (entry in clipsDir.listFiles().orEmpty()) {
+            if (entry.isDirectory) {
+                assertTrue(
+                    "unknown voice pack directory ${entry.name}",
+                    VoicePack.entries.any { it.assetDir == entry.name },
+                )
+                continue
+            }
+            orphans += entry.name
+        }
+        for (pack in VoicePack.entries) {
+            val dir = File(clipsDir, pack.assetDir)
+            val files = dir.listFiles()?.filter { it.isFile }.orEmpty()
+            assertEquals("${pack.name} should hold one clip per line", knownIds.size, files.size)
+            for (file in files) {
+                if (file.nameWithoutExtension !in knownIds || file.extension != "ogg") {
+                    orphans += "${pack.assetDir}/${file.name}"
+                }
+            }
+        }
         assertTrue("clips without a library line: $orphans", orphans.isEmpty())
+    }
+
+    private companion object {
+        // Opus clips run ~20 kbps; even the shortest line lands near 3.5 KB.
+        const val MIN_CLIP_BYTES = 2048L
     }
 }

@@ -1,5 +1,60 @@
 # Changelog
 
+## 0.4.0 — 2026-12-27
+
+- **Boot auto-start** — `BootReceiver` resumes the companion after a reboot, but only when
+  the user had left it on. `Settings.companionEnabled` is persisted so the boot receiver
+  and the Quick Settings tile agree with the app; `BootReceiver` checks it before starting.
+  On API 34+ the foreground service runs as `specialUse` (with
+  `PROPERTY_SPECIAL_USE_FGS_SUBTYPE`) because Android 15 forbids `BOOT_COMPLETED` from
+  starting a `mediaPlayback` foreground service; below 34 it stays `mediaPlayback`. New
+  `RECEIVE_BOOT_COMPLETED` and `FOREGROUND_SERVICE_SPECIAL_USE` permissions, both
+  justified in the manifest.
+- **Silent / vibrate / DND gate** — automatic triggers stay silent while the phone is on
+  silent or vibrate or under Do Not Disturb (`domain/Environment.kt`), toggleable with
+  "Quiet when phone is silent". Manual and voice tests bypass the gate. Speech requests
+  transient audio focus (`AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK`) so music ducks for the
+  line; the line is skipped if focus is refused.
+- **Notification actions** — Mute/Unmute, Snooze 1h ↔ Resume (shows Resume while paused),
+  and Say something.
+- **Voice tests split** — "Test voice" exercises the bundled clip path when clips are on
+  (falls back to system TTS when clips are off or missing); "Test system voice" always
+  exercises TTS. System-voice controls are dimmed while clips are on, with a note that
+  they are only fallback.
+- **Quick Settings tile** — `SassTileService`: tap starts the companion when off, or
+  toggles mute while on. Subtitle shows Off / Listening / Muted / Paused; the service and
+  the app request a tile refresh when state changes.
+- **Daily schedule** — morning (default 08:00) and night (default 23:30) nudges set as
+  `AlarmManager.setAndAllowWhileIdle` alarms while the companion is on, delivered through
+  `ScheduleReceiver`; a late alarm is skipped after a 30-minute grace window
+  (`domain/Schedule.kt`). Night nudge is exempt from quiet hours; mute still applies;
+  clock/timezone changes re-arm the alarms.
+- **Configurable thresholds** — battery low (5/10/15/20/25%, default 15) and battery hot
+  (35/38/40/45 °C, default 40) pickable in the Thresholds card; the service passes them
+  to `batteryTrigger()`.
+- **History** — the last 50 spoken lines (time, trigger, text) persisted in `SassStore`,
+  shown in a History card with Clear history. Capped by pure `withHistoryEntry()`.
+- **Voice packs and persona** — two rendered packs, Amy and Ryan, at
+  `assets/clips/<pack>/<line id>.ogg` (`VoicePack`); persona (Balanced, Deadpan, Cheeky,
+  Warm, Blunt) is a tone filter applied by `CompanionEngine` over the existing library —
+  every pool now carries all four tones.
+- **Headset triggers** — `HEADSET_PLUGGED` / `HEADSET_UNPLUGGED` from the sticky
+  `ACTION_HEADSET_PLUG` broadcast; the first reading is the baseline (pure
+  `domain/HeadsetSignal.kt`).
+- **Clip size reduction** — clips are now Ogg Opus at 48 kHz mono (~20 kbps,
+  `compression_level=0.95`) resampled from the voice's native 22.05 kHz. Both packs for
+  180 lines total ~3.8 MB, about the size of the old single-pack Vorbis set (4 MB).
+  `tools/render_clips.py` gained `--pack`, scipy resampling and Opus output.
+- **Content expansion** — 132 → 180 lines across 14 pools: `headset_plugged`,
+  `headset_unplugged`, `scheduled_morning`, `scheduled_night` (12 lines each, 3 per tone).
+- **Docs and release assets** — README rewritten for 0.4.0; `release.yml` writes
+  `RELEASE-VERIFY.txt` (APK SHA-256, signer certificate SHA-256, verify commands) and
+  attaches it with the APK and `SHA256SUMS.txt`.
+- Tests 57 → 88 (`HeadsetSignalTest`, `ScheduleTest`, `EnvironmentTest`, `HistoryTest`,
+  persona/tone cases, custom thresholds, new pool triggers, multi-pack clip/tone asset
+  checks, new Settings defaults).
+- Version 0.4.0 / versionCode 4.
+
 ## 0.3.0 — 2026-12-26
 
 - **Snooze and pause** — Snooze 1h from the app and from a new notification action, Pause

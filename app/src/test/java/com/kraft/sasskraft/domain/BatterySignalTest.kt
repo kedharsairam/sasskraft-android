@@ -101,6 +101,25 @@ class BatterySignalTest {
     }
 
     @Test
+    fun custom_low_threshold_fires_earlier() {
+        assertEquals(
+            TriggerKind.BATTERY_LOW,
+            batteryTrigger(reading(30), reading(25), lowPercent = 25),
+        )
+        assertNull(batteryTrigger(reading(30), reading(25), lowPercent = 15))
+    }
+
+    @Test
+    fun custom_hot_threshold_fires_later() {
+        val warm = reading(60, tempC = 44.9f)
+        assertNull(batteryTrigger(reading(60, tempC = 39f), warm, hotC = 45f))
+        assertEquals(
+            TriggerKind.BATTERY_HOT,
+            batteryTrigger(reading(60, tempC = 39f), reading(60, tempC = 45f), hotC = 45f),
+        )
+    }
+
+    @Test
     fun hot_outranks_other_edges_in_the_same_reading() {
         val hotAndFull = reading(100, plugged = true, full = true, tempC = 42f)
         assertEquals(

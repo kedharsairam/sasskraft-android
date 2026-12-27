@@ -13,7 +13,8 @@ import kotlin.random.Random
 
 class CompanionEngineTest {
 
-    private fun line(id: String) = SassLine(id = id, text = "line $id", tone = Tone.DEADPAN)
+    private fun line(id: String, tone: Tone = Tone.DEADPAN) =
+        SassLine(id = id, text = "line $id", tone = tone)
 
     private val library = SassLibrary(
         version = 1,
@@ -22,11 +23,15 @@ class CompanionEngineTest {
             "charging_started" to Pool("charging_started", cooldownSeconds = 900, lines = listOf(line("d"), line("e"))),
             "battery_hot" to Pool("battery_hot", cooldownSeconds = 1800, lines = listOf(line("h1"), line("h2"))),
             "charging_stopped" to Pool("charging_stopped", cooldownSeconds = 900, lines = listOf(line("p1"), line("p2"))),
+            "headset_plugged" to Pool("headset_plugged", cooldownSeconds = 300, lines = listOf(line("hp1"), line("hp2"))),
+            "headset_unplugged" to Pool("headset_unplugged", cooldownSeconds = 300, lines = listOf(line("hu1"), line("hu2"))),
             "manual" to Pool("manual", cooldownSeconds = 0, lines = listOf(line("m1"), line("m2"))),
             "morning" to Pool("morning", cooldownSeconds = 36000, lines = listOf(line("g1"), line("g2"))),
             "late_night" to Pool("late_night", cooldownSeconds = 14400, lines = listOf(line("l1"), line("l2"))),
             "unlock" to Pool("unlock", cooldownSeconds = 14400, lines = listOf(line("u1"), line("u2"))),
             "idle" to Pool("idle", cooldownSeconds = 14400, lines = listOf(line("i1"), line("i2"))),
+            "scheduled_morning" to Pool("scheduled_morning", cooldownSeconds = 36000, lines = listOf(line("sm1"), line("sm2"))),
+            "scheduled_night" to Pool("scheduled_night", cooldownSeconds = 36000, lines = listOf(line("sn1"), line("sn2"))),
         ),
     )
 
@@ -199,5 +204,118 @@ class CompanionEngineTest {
         val pick = engine.next(EngineState(), Settings(), event(TriggerKind.IDLE, 1000, minute = 14 * 60))
         assertNotNull(pick)
         assertTrue(pick!!.line.id.startsWith("i"))
+    }
+
+    @Test
+    fun scheduled_morning_respects_quiet_hours() {
+        assertNull(
+            engine.next(EngineState(), Settings(), event(TriggerKind.SCHEDULED_MORNING, 1000, minute = 23 * 60))
+        )
+        val pick = engine.next(EngineState(), Settings(), event(TriggerKind.SCHEDULED_MORNING, 1000, minute = 8 * 60))
+        assertNotNull(pick)
+        assertTrue(pick!!.line.id.startsWith("sm"))
+    }
+
+    @Test
+    fun scheduled_night_ignores_quiet_hours_but_not_mute() {
+        val pick = engine.next(
+            EngineState(),
+            Settings(),
+            event(TriggerKind.SCHEDULED_NIGHT, 1000, minute = 23 * 60 + 30),
+        )
+        assertNotNull(pick)
+        assertTrue(pick!!.line.id.startsWith("sn"))
+        assertNull(
+            engine.next(
+                EngineState(),
+                Settings(muted = true),
+                event(TriggerKind.SCHEDULED_NIGHT, 1000, minute = 23 * 60 + 30),
+            )
+        )
+    }
+
+    @Test
+    fun headset_edges_speak_from_their_own_pools() {
+        val plugged = engine.next(EngineState(), Settings(), event(TriggerKind.HEADSET_PLUGGED, 1000))!!
+        assertTrue(plugged.line.id.startsWith("hp"))
+        val unplugged = engine.next(
+            plugged.state,
+            Settings(),
+            event(TriggerKind.HEADSET_UNPLUGGED, 1300),
+        )!!
+        assertTrue(unplugged.line.id.startsWith("hu"))
+    }
+
+    @Test
+    fun persona_keeps_only_its_tone() {
+        val toneLibrary = SassLibrary(
+            version = 1,
+            pools = mapOf(
+                "manual" to Pool(
+                    "manual",
+                    cooldownSeconds = 0,
+                    lines = listOf(
+                        line("m_deadpan", Tone.DEADPAN),
+                        line("m_cheeky", Tone.CHEEKY),
+                        line("m_warm", Tone.WARM),
+                        line("m_blunt", Tone.BLUNT),
+                    ),
+                ),
+            ),
+        )
+        val toneEngine = CompanionEngine(toneLibrary, Random(1))
+        val settings = Settings(voice = VoiceProfile(persona = Persona.WARM))
+        var state = EngineState()
+        val seen = mutableListOf<String>()
+        var at = 1000L
+        repeat(4) {
+            val pick = toneEngine.next(state, settings, event(TriggerKind.MANUAL, at))!!
+            seen += pick.line.id
+            state = pick.state
+            at += 10
+        }
+        assertEquals(setOf("m_warm"), seen.toSet())
+    }
+
+    @Test
+    fun balanced_persona_keeps_every_tone() {
+        val toneLibrary = SassLibrary(
+            version = 1,
+            pools = mapOf(
+                "manual" to Pool(
+                    "manual",
+                    cooldownSeconds = 0,
+                    lines = listOf(
+                        line("m_deadpan", Tone.DEADPAN),
+                        line("m_cheeky", Tone.CHEEKY),
+                        line("m_warm", Tone.WARM),
+                        line("m_blunt", Tone.BLUNT),
+                    ),
+                ),
+            ),
+        )
+        val toneEngine = CompanionEngine(toneLibrary, Random(1))
+        var state = EngineState()
+        val seen = mutableListOf<String>()
+        var at = 1000L
+        repeat(4) {
+            val pick = toneEngine.next(state, Settings(), event(TriggerKind.MANUAL, at))!!
+            seen += pick.line.id
+            state = pick.state
+            at += 10
+        }
+        assertEquals(4, seen.toSet().size)
+    }
+
+    @Test
+    fun persona_with_no_matching_tone_falls_back_to_the_whole_pool() {
+        val onlyDeadpan = SassLibrary(
+            version = 1,
+            pools = mapOf("manual" to Pool("manual", 0, listOf(line("d1"), line("d2")))),
+        )
+        val toneEngine = CompanionEngine(onlyDeadpan, Random(1))
+        val settings = Settings(voice = VoiceProfile(persona = Persona.CHEEKY))
+        val pick = toneEngine.next(EngineState(), settings, event(TriggerKind.MANUAL, 1000))
+        assertNotNull(pick)
     }
 }

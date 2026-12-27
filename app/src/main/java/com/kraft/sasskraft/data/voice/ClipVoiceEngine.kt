@@ -19,13 +19,15 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * Plays the pre-rendered clip bundled for a line at `assets/clips/<line id>.ogg`.
+ * Plays the pre-rendered clip bundled for a line at
+ * `assets/clips/<voice pack>/<line id>.ogg` (Ogg Opus).
  *
  * Line ids are stable, so the file name is simply the id and no index is needed. Each
  * clip was rendered with the line's [com.kraft.sasskraft.domain.Tone] baked in (pitch
  * and rate offsets applied when the audio was made), so there is nothing to tune at
- * playback time. When a clip is missing, clips are switched off in [VoiceProfile], or
- * playback fails, the [fallback] system voice speaks the line instead.
+ * playback time. [VoiceProfile.voicePack] selects which rendered voice speaks. When a
+ * clip is missing, clips are switched off in [VoiceProfile], or playback fails, the
+ * [fallback] system voice speaks the line instead.
  */
 class ClipVoiceEngine(
     context: Context,
@@ -37,7 +39,7 @@ class ClipVoiceEngine(
     override suspend fun speak(line: SassLine, profile: VoiceProfile): Boolean {
         if (!profile.useClips) return fallback.speak(line, profile)
         return mutex.withLock {
-            val played = playClip(line.id)
+            val played = playClip(profile.voicePack.assetDir, line.id)
             if (played == true) true else fallback.speak(line, profile)
         }
     }
@@ -45,9 +47,9 @@ class ClipVoiceEngine(
     override suspend fun say(text: String, profile: VoiceProfile): Boolean = fallback.say(text, profile)
 
     /** True when the clip played, false when playback failed, null when there is no clip. */
-    private suspend fun playClip(lineId: String): Boolean? = withContext(Dispatchers.Main.immediate) {
+    private suspend fun playClip(pack: String, lineId: String): Boolean? = withContext(Dispatchers.Main.immediate) {
         val fd = try {
-            assets.openFd(CLIP_DIR + lineId + CLIP_EXT)
+            assets.openFd(CLIP_DIR + pack + "/" + lineId + CLIP_EXT)
         } catch (e: Exception) {
             return@withContext null
         }
@@ -67,7 +69,7 @@ class ClipVoiceEngine(
                 true
             }
             player.prepare()
-            Log.i(TAG, "clip line=$lineId ms=${player.duration}")
+            Log.i(TAG, "clip pack=$pack line=$lineId ms=${player.duration}")
             player.start()
             withTimeoutOrNull(CLIP_TIMEOUT_MILLIS) { done.await() } ?: false
         } catch (e: Exception) {

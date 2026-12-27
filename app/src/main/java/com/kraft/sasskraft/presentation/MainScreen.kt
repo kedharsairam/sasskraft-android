@@ -7,6 +7,7 @@ package com.kraft.sasskraft.presentation
 import android.app.TimePickerDialog
 import android.content.Context
 import androidx.annotation.StringRes
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,10 +36,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.kraft.sasskraft.R
+import com.kraft.sasskraft.domain.HistoryEntry
+import com.kraft.sasskraft.domain.Persona
+import com.kraft.sasskraft.domain.TriggerKind
+import com.kraft.sasskraft.domain.VoicePack
 import com.kraft.ui.tokens.KraftSpacing
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.round
 
@@ -61,11 +70,20 @@ data class MainActions(
     val lateNightEnd: (Int) -> Unit,
     val globalCooldown: (Int) -> Unit,
     val useClips: (Boolean) -> Unit,
+    val voicePack: (VoicePack) -> Unit,
+    val persona: (Persona) -> Unit,
     val voiceName: (String) -> Unit,
     val basePitch: (Float) -> Unit,
     val baseRate: (Float) -> Unit,
     val testVoice: () -> Unit,
+    val testSystemVoice: () -> Unit,
     val allowBackground: () -> Unit,
+    val obeyRinger: (Boolean) -> Unit,
+    val lowBattery: (Int) -> Unit,
+    val hotBattery: (Float) -> Unit,
+    val scheduledMorning: (Int) -> Unit,
+    val scheduledNight: (Int) -> Unit,
+    val clearHistory: () -> Unit,
 )
 
 private data class TriggerRow(val poolId: String, @param:StringRes val label: Int)
@@ -76,13 +94,20 @@ private val triggerRows: List<TriggerRow> = listOf(
     TriggerRow("battery_hot", R.string.trigger_battery_hot),
     TriggerRow("charging_started", R.string.trigger_charging_started),
     TriggerRow("charging_stopped", R.string.trigger_charging_stopped),
+    TriggerRow("headset_plugged", R.string.trigger_headset_plugged),
+    TriggerRow("headset_unplugged", R.string.trigger_headset_unplugged),
     TriggerRow("morning", R.string.trigger_morning),
     TriggerRow("late_night", R.string.trigger_late_night),
     TriggerRow("unlock", R.string.trigger_unlock),
     TriggerRow("idle", R.string.trigger_idle),
+    TriggerRow("scheduled_morning", R.string.trigger_scheduled_morning),
+    TriggerRow("scheduled_night", R.string.trigger_scheduled_night),
 )
 
 private val cooldownChoices = listOf(30, 60, 120, 300)
+private val lowBatteryChoices = listOf(5, 10, 15, 20, 25)
+private val hotBatteryChoices = listOf(35f, 38f, 40f, 45f)
+private const val HISTORY_VISIBLE = 20
 
 @Composable
 fun MainScreen(
@@ -197,6 +222,8 @@ fun MainScreen(
             }
         }
 
+        HistoryCard(state = state, actions = actions)
+
         if (!state.batteryExempt) {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
                 Column(
@@ -246,6 +273,43 @@ fun MainScreen(
                 modifier = Modifier.fillMaxWidth().padding(KraftSpacing.Spacing16),
                 verticalArrangement = Arrangement.spacedBy(KraftSpacing.Spacing12),
             ) {
+                Text(stringResource(R.string.thresholds_label), style = MaterialTheme.typography.titleLarge)
+                Text(stringResource(R.string.low_battery_threshold), style = MaterialTheme.typography.bodyLarge)
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(KraftSpacing.Spacing8),
+                ) {
+                    for (percent in lowBatteryChoices) {
+                        FilterChip(
+                            selected = state.settings.lowBatteryPercent == percent,
+                            onClick = { actions.lowBattery(percent) },
+                            label = { Text(stringResource(R.string.percent_value, percent)) },
+                            modifier = Modifier.heightIn(min = KraftSpacing.TouchTarget),
+                        )
+                    }
+                }
+                Text(stringResource(R.string.hot_battery_threshold), style = MaterialTheme.typography.bodyLarge)
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(KraftSpacing.Spacing8),
+                ) {
+                    for (celsius in hotBatteryChoices) {
+                        FilterChip(
+                            selected = state.settings.hotBatteryC == celsius,
+                            onClick = { actions.hotBattery(celsius) },
+                            label = { Text(stringResource(R.string.celsius_value, celsius.toInt())) },
+                            modifier = Modifier.heightIn(min = KraftSpacing.TouchTarget),
+                        )
+                    }
+                }
+            }
+        }
+
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(KraftSpacing.Spacing16),
+                verticalArrangement = Arrangement.spacedBy(KraftSpacing.Spacing12),
+            ) {
                 Text(stringResource(R.string.windows_label), style = MaterialTheme.typography.titleLarge)
                 WindowRow(
                     label = stringResource(R.string.morning_window),
@@ -272,6 +336,36 @@ fun MainScreen(
                         )
                     }
                 }
+            }
+        }
+
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(KraftSpacing.Spacing16),
+                verticalArrangement = Arrangement.spacedBy(KraftSpacing.Spacing12),
+            ) {
+                Text(stringResource(R.string.schedule_label), style = MaterialTheme.typography.titleLarge)
+                WindowRow(
+                    label = stringResource(R.string.schedule_morning),
+                    start = state.settings.scheduledMorningMinuteOfDay,
+                    end = state.settings.scheduledMorningMinuteOfDay,
+                    showEnd = false,
+                    onStart = actions.scheduledMorning,
+                    onEnd = {},
+                )
+                WindowRow(
+                    label = stringResource(R.string.schedule_night),
+                    start = state.settings.scheduledNightMinuteOfDay,
+                    end = state.settings.scheduledNightMinuteOfDay,
+                    showEnd = false,
+                    onStart = actions.scheduledNight,
+                    onEnd = {},
+                )
+                Text(
+                    text = stringResource(R.string.schedule_hint),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
 
@@ -312,10 +406,69 @@ fun MainScreen(
                         )
                     }
                 }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(stringResource(R.string.obey_ringer_label), style = MaterialTheme.typography.bodyLarge)
+                    Switch(checked = state.settings.obeyRingerMode, onCheckedChange = actions.obeyRinger)
+                }
+                Text(
+                    text = stringResource(R.string.obey_ringer_hint),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
 
         VoiceCard(state = state, actions = actions)
+    }
+}
+
+@Composable
+private fun HistoryCard(state: UiState, actions: MainActions) {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(KraftSpacing.Spacing16),
+            verticalArrangement = Arrangement.spacedBy(KraftSpacing.Spacing8),
+        ) {
+            Text(stringResource(R.string.history_label), style = MaterialTheme.typography.titleLarge)
+            if (state.history.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.history_empty),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                for (entry in state.history.take(HISTORY_VISIBLE)) {
+                    HistoryRow(entry = entry)
+                }
+                OutlinedButton(
+                    onClick = actions.clearHistory,
+                    modifier = Modifier.heightIn(min = KraftSpacing.TouchTarget),
+                ) {
+                    Text(stringResource(R.string.clear_history))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HistoryRow(entry: HistoryEntry) {
+    val labelRes = when (entry.kind) {
+        TriggerKind.MANUAL -> R.string.say_something
+        else -> triggerRows.firstOrNull { it.poolId == entry.kind.poolId }?.label
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(KraftSpacing.Spacing2)) {
+        Text(
+            text = formatHistoryTime(entry.atMillis) + "  ·  " +
+                (if (labelRes != null) stringResource(labelRes) else entry.kind.name),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(text = entry.text, style = MaterialTheme.typography.bodyLarge)
     }
 }
 
@@ -326,6 +479,7 @@ private fun WindowRow(
     end: Int,
     onStart: (Int) -> Unit,
     onEnd: (Int) -> Unit,
+    showEnd: Boolean = true,
 ) {
     val context = LocalContext.current
     Row(
@@ -341,11 +495,13 @@ private fun WindowRow(
             ) {
                 Text(formatMinute(start))
             }
-            OutlinedButton(
-                onClick = { openTimePicker(context, end, onEnd) },
-                modifier = Modifier.heightIn(min = KraftSpacing.TouchTarget),
-            ) {
-                Text(formatMinute(end))
+            if (showEnd) {
+                OutlinedButton(
+                    onClick = { openTimePicker(context, end, onEnd) },
+                    modifier = Modifier.heightIn(min = KraftSpacing.TouchTarget),
+                ) {
+                    Text(formatMinute(end))
+                }
             }
         }
     }
@@ -354,6 +510,7 @@ private fun WindowRow(
 @Composable
 private fun VoiceCard(state: UiState, actions: MainActions) {
     var menuOpen by remember { mutableStateOf(false) }
+    val ttsAlpha = if (state.settings.voice.useClips) 0.55f else 1f
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(KraftSpacing.Spacing16),
@@ -372,69 +529,134 @@ private fun VoiceCard(state: UiState, actions: MainActions) {
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Text(stringResource(R.string.system_voice), style = MaterialTheme.typography.bodyLarge)
-            Box(modifier = Modifier.fillMaxWidth()) {
-                OutlinedButton(
-                    onClick = { menuOpen = true },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = KraftSpacing.TouchTarget),
-                ) {
-                    Text(state.settings.voice.voiceName.ifBlank { stringResource(R.string.automatic) })
-                }
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.automatic)) },
-                        onClick = {
-                            actions.voiceName("")
-                            menuOpen = false
-                        },
+            Text(stringResource(R.string.voice_pack_label), style = MaterialTheme.typography.bodyLarge)
+            Row(horizontalArrangement = Arrangement.spacedBy(KraftSpacing.Spacing8)) {
+                for (pack in VoicePack.entries) {
+                    FilterChip(
+                        selected = state.settings.voice.voicePack == pack,
+                        onClick = { actions.voicePack(pack) },
+                        label = { Text(stringResource(voicePackLabel(pack))) },
+                        modifier = Modifier.heightIn(min = KraftSpacing.TouchTarget),
                     )
-                    for (name in state.availableVoices) {
+                }
+            }
+            Text(stringResource(R.string.persona_label), style = MaterialTheme.typography.bodyLarge)
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(KraftSpacing.Spacing8),
+            ) {
+                for (persona in Persona.entries) {
+                    FilterChip(
+                        selected = state.settings.voice.persona == persona,
+                        onClick = { actions.persona(persona) },
+                        label = { Text(stringResource(personaLabel(persona))) },
+                        modifier = Modifier.heightIn(min = KraftSpacing.TouchTarget),
+                    )
+                }
+            }
+            if (state.settings.voice.useClips) {
+                Text(
+                    text = stringResource(R.string.tts_fallback_hint),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Column(
+                modifier = Modifier.alpha(ttsAlpha),
+                verticalArrangement = Arrangement.spacedBy(KraftSpacing.Spacing12),
+            ) {
+                Text(stringResource(R.string.system_voice), style = MaterialTheme.typography.bodyLarge)
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(
+                        onClick = { menuOpen = true },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = KraftSpacing.TouchTarget),
+                    ) {
+                        Text(state.settings.voice.voiceName.ifBlank { stringResource(R.string.automatic) })
+                    }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         DropdownMenuItem(
-                            text = { Text(name) },
+                            text = { Text(stringResource(R.string.automatic)) },
                             onClick = {
-                                actions.voiceName(name)
+                                actions.voiceName("")
                                 menuOpen = false
                             },
                         )
+                        for (name in state.availableVoices) {
+                            DropdownMenuItem(
+                                text = { Text(name) },
+                                onClick = {
+                                    actions.voiceName(name)
+                                    menuOpen = false
+                                },
+                            )
+                        }
                     }
                 }
+                Text(
+                    stringResource(R.string.base_pitch) + " " + formatFloat(state.settings.voice.basePitch),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                Slider(
+                    value = state.settings.voice.basePitch,
+                    onValueChange = { actions.basePitch(round2(it)) },
+                    valueRange = 0.7f..1.3f,
+                )
+                Text(
+                    stringResource(R.string.base_rate) + " " + formatFloat(state.settings.voice.baseRate),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                Slider(
+                    value = state.settings.voice.baseRate,
+                    onValueChange = { actions.baseRate(round2(it)) },
+                    valueRange = 0.6f..1.4f,
+                )
             }
-            Text(
-                stringResource(R.string.base_pitch) + " " + formatFloat(state.settings.voice.basePitch),
-                style = MaterialTheme.typography.bodyLarge,
-            )
-            Slider(
-                value = state.settings.voice.basePitch,
-                onValueChange = { actions.basePitch(round2(it)) },
-                valueRange = 0.7f..1.3f,
-            )
-            Text(
-                stringResource(R.string.base_rate) + " " + formatFloat(state.settings.voice.baseRate),
-                style = MaterialTheme.typography.bodyLarge,
-            )
-            Slider(
-                value = state.settings.voice.baseRate,
-                onValueChange = { actions.baseRate(round2(it)) },
-                valueRange = 0.6f..1.4f,
-            )
             OutlinedButton(
                 onClick = actions.testVoice,
                 modifier = Modifier.fillMaxWidth().heightIn(min = KraftSpacing.TouchTarget),
             ) {
                 Text(stringResource(R.string.test_voice))
             }
+            if (state.settings.voice.useClips) {
+                OutlinedButton(
+                    onClick = actions.testSystemVoice,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = KraftSpacing.TouchTarget),
+                ) {
+                    Text(stringResource(R.string.test_system_voice))
+                }
+            }
         }
     }
+}
+
+@StringRes
+private fun voicePackLabel(pack: VoicePack): Int = when (pack) {
+    VoicePack.AMY -> R.string.voice_pack_amy
+    VoicePack.RYAN -> R.string.voice_pack_ryan
+}
+
+@StringRes
+private fun personaLabel(persona: Persona): Int = when (persona) {
+    Persona.BALANCED -> R.string.persona_balanced
+    Persona.DEADPAN -> R.string.persona_deadpan
+    Persona.CHEEKY -> R.string.persona_cheeky
+    Persona.WARM -> R.string.persona_warm
+    Persona.BLUNT -> R.string.persona_blunt
 }
 
 private fun formatMinute(minuteOfDay: Int): String =
     String.format(Locale.US, "%02d:%02d", minuteOfDay / 60, minuteOfDay % 60)
 
 private fun formatClockMillis(millis: Long): String =
-    java.time.Instant.ofEpochMilli(millis)
-        .atZone(java.time.ZoneId.systemDefault())
+    Instant.ofEpochMilli(millis)
+        .atZone(ZoneId.systemDefault())
         .toLocalTime()
-        .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm", Locale.US))
+        .format(DateTimeFormatter.ofPattern("HH:mm", Locale.US))
+
+private fun formatHistoryTime(millis: Long): String =
+    Instant.ofEpochMilli(millis)
+        .atZone(ZoneId.systemDefault())
+        .format(DateTimeFormatter.ofPattern("MMM d, HH:mm", Locale.US))
 
 private fun formatFloat(value: Float): String = String.format(Locale.US, "%.2f", value)
 

@@ -49,11 +49,20 @@ class MainActivity : ComponentActivity() {
         lateNightEnd = viewModel::setLateNightEnd,
         globalCooldown = viewModel::setGlobalCooldown,
         useClips = viewModel::setUseClips,
+        voicePack = viewModel::setVoicePack,
+        persona = viewModel::setPersona,
         voiceName = viewModel::setVoiceName,
         basePitch = viewModel::setBasePitch,
         baseRate = viewModel::setBaseRate,
         testVoice = viewModel::testVoice,
+        testSystemVoice = viewModel::testSystemVoice,
         allowBackground = viewModel::requestBatteryExemption,
+        obeyRinger = viewModel::setObeyRinger,
+        lowBattery = viewModel::setLowBatteryPercent,
+        hotBattery = viewModel::setHotBatteryC,
+        scheduledMorning = viewModel::setScheduledMorning,
+        scheduledNight = viewModel::setScheduledNight,
+        clearHistory = viewModel::clearHistory,
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {

@@ -2,16 +2,23 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!-- Foreground-service notification: the companion runs as a persistent
-         media-playback service and must show it is running. -->
+         foreground service and must show it is running. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- The companion service stays alive in the background to hear battery
-         and charging changes and speak short lines. -->
+    <!-- The companion service stays alive in the background to hear battery,
+         charging, headset and screen events and speak short lines. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <!-- Foreground-service special use permission: on Android 14+ the companion runs as
+         specialUse so the boot receiver can resume it — Android 15 forbids BOOT_COMPLETED
+         from starting a mediaPlayback service. Short lines still play while it runs. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <!-- Lets the in-app "Allow background running" button ask the system to exempt the
          companion from battery optimization, so OEM task managers (ColorOS, One UI)
          don't stop the battery watcher while the phone sleeps. Never requested silently. -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- Boot permission: resume the companion after a reboot, but only when the user had
+         left it switched on. Without this a restart silently loses every trigger. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!-- Deliberately no INTERNET permission: the app never touches the network. -->
 
@@ -35,7 +42,34 @@
         <service
             android:name=".service.CompanionService"
             android:exported="false"
-            android:foregroundServiceType="mediaPlayback" />
+            android:foregroundServiceType="mediaPlayback|specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Offline voice companion: watches battery, charging, headset, screen and clock events and speaks short bundled lines; resumed after boot when the user left it on." />
+        </service>
+
+        <service
+            android:name=".service.SassTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_notification"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <receiver
+            android:name=".service.BootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".service.ScheduleReceiver"
+            android:exported="false" />
 
     </application>
 </manifest>

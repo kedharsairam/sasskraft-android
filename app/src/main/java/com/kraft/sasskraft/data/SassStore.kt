@@ -14,8 +14,13 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.kraft.sasskraft.domain.EngineState
+import com.kraft.sasskraft.domain.HistoryEntry
+import com.kraft.sasskraft.domain.Persona
 import com.kraft.sasskraft.domain.Settings
+import com.kraft.sasskraft.domain.TriggerKind
+import com.kraft.sasskraft.domain.VoicePack
 import com.kraft.sasskraft.domain.VoiceProfile
+import com.kraft.sasskraft.domain.withHistoryEntry
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
@@ -30,13 +35,27 @@ private data class EngineStateDto(
     val lastSpokenAt: Long = 0L,
 )
 
-/** Single local store: user settings, engine state and the last line spoken. No network. */
+@Serializable
+private data class HistoryDto(
+    val atMillis: Long,
+    val kind: String,
+    val lineId: String,
+    val text: String,
+)
+
+@Serializable
+private data class HistoryListDto(
+    val entries: List<HistoryDto> = emptyList(),
+)
+
+/** Single local store: user settings, engine state, history and the last line spoken. No network. */
 class SassStore(context: Context) {
     private val appContext = context.applicationContext
     private val json = Json { ignoreUnknownKeys = true }
 
     private object Keys {
         val muted = booleanPreferencesKey("muted")
+        val companionEnabled = booleanPreferencesKey("companion_enabled")
         val quietEnabled = booleanPreferencesKey("quiet_enabled")
         val quietStart = intPreferencesKey("quiet_start_minute")
         val quietEnd = intPreferencesKey("quiet_end_minute")
@@ -47,18 +66,27 @@ class SassStore(context: Context) {
         val morningEnd = intPreferencesKey("morning_end_minute")
         val lateNightStart = intPreferencesKey("late_night_start_minute")
         val lateNightEnd = intPreferencesKey("late_night_end_minute")
+        val obeyRinger = booleanPreferencesKey("obey_ringer_mode")
+        val lowBatteryPercent = intPreferencesKey("low_battery_percent")
+        val hotBatteryC = floatPreferencesKey("hot_battery_celsius")
+        val scheduledMorning = intPreferencesKey("scheduled_morning_minute")
+        val scheduledNight = intPreferencesKey("scheduled_night_minute")
         val basePitch = floatPreferencesKey("voice_base_pitch")
         val baseRate = floatPreferencesKey("voice_base_rate")
         val voiceName = stringPreferencesKey("voice_name")
         val useClips = booleanPreferencesKey("voice_use_clips")
+        val voicePack = stringPreferencesKey("voice_pack")
+        val persona = stringPreferencesKey("voice_persona")
         val state = stringPreferencesKey("engine_state")
         val lastLine = stringPreferencesKey("last_line")
+        val history = stringPreferencesKey("history")
     }
 
     val settings: Flow<Settings> = appContext.sassDataStore.data.map { prefs ->
         val defaults = Settings()
         Settings(
             muted = prefs[Keys.muted] ?: defaults.muted,
+            companionEnabled = prefs[Keys.companionEnabled] ?: defaults.companionEnabled,
             quietHoursEnabled = prefs[Keys.quietEnabled] ?: defaults.quietHoursEnabled,
             quietStartMinuteOfDay = prefs[Keys.quietStart] ?: defaults.quietStartMinuteOfDay,
             quietEndMinuteOfDay = prefs[Keys.quietEnd] ?: defaults.quietEndMinuteOfDay,
@@ -69,11 +97,20 @@ class SassStore(context: Context) {
             morningEndMinuteOfDay = prefs[Keys.morningEnd] ?: defaults.morningEndMinuteOfDay,
             lateNightStartMinuteOfDay = prefs[Keys.lateNightStart] ?: defaults.lateNightStartMinuteOfDay,
             lateNightEndMinuteOfDay = prefs[Keys.lateNightEnd] ?: defaults.lateNightEndMinuteOfDay,
+            obeyRingerMode = prefs[Keys.obeyRinger] ?: defaults.obeyRingerMode,
+            lowBatteryPercent = prefs[Keys.lowBatteryPercent] ?: defaults.lowBatteryPercent,
+            hotBatteryC = prefs[Keys.hotBatteryC] ?: defaults.hotBatteryC,
+            scheduledMorningMinuteOfDay = prefs[Keys.scheduledMorning] ?: defaults.scheduledMorningMinuteOfDay,
+            scheduledNightMinuteOfDay = prefs[Keys.scheduledNight] ?: defaults.scheduledNightMinuteOfDay,
             voice = VoiceProfile(
                 basePitch = prefs[Keys.basePitch] ?: defaults.voice.basePitch,
                 baseRate = prefs[Keys.baseRate] ?: defaults.voice.baseRate,
                 voiceName = prefs[Keys.voiceName] ?: defaults.voice.voiceName,
                 useClips = prefs[Keys.useClips] ?: defaults.voice.useClips,
+                voicePack = prefs[Keys.voicePack]?.let { name -> VoicePack.entries.firstOrNull { it.name == name } }
+                    ?: defaults.voice.voicePack,
+                persona = prefs[Keys.persona]?.let { name -> Persona.entries.firstOrNull { it.name == name } }
+                    ?: defaults.voice.persona,
             ),
         )
     }
@@ -84,9 +121,14 @@ class SassStore(context: Context) {
 
     val lastLine: Flow<String> = appContext.sassDataStore.data.map { it[Keys.lastLine] ?: "" }
 
+    val history: Flow<List<HistoryEntry>> = appContext.sassDataStore.data.map { prefs ->
+        decodeHistory(prefs[Keys.history])
+    }
+
     suspend fun saveSettings(settings: Settings) {
         appContext.sassDataStore.edit { prefs ->
             prefs[Keys.muted] = settings.muted
+            prefs[Keys.companionEnabled] = settings.companionEnabled
             prefs[Keys.quietEnabled] = settings.quietHoursEnabled
             prefs[Keys.quietStart] = settings.quietStartMinuteOfDay
             prefs[Keys.quietEnd] = settings.quietEndMinuteOfDay
@@ -97,10 +139,17 @@ class SassStore(context: Context) {
             prefs[Keys.morningEnd] = settings.morningEndMinuteOfDay
             prefs[Keys.lateNightStart] = settings.lateNightStartMinuteOfDay
             prefs[Keys.lateNightEnd] = settings.lateNightEndMinuteOfDay
+            prefs[Keys.obeyRinger] = settings.obeyRingerMode
+            prefs[Keys.lowBatteryPercent] = settings.lowBatteryPercent
+            prefs[Keys.hotBatteryC] = settings.hotBatteryC
+            prefs[Keys.scheduledMorning] = settings.scheduledMorningMinuteOfDay
+            prefs[Keys.scheduledNight] = settings.scheduledNightMinuteOfDay
             prefs[Keys.basePitch] = settings.voice.basePitch
             prefs[Keys.baseRate] = settings.voice.baseRate
             prefs[Keys.voiceName] = settings.voice.voiceName
             prefs[Keys.useClips] = settings.voice.useClips
+            prefs[Keys.voicePack] = settings.voice.voicePack.name
+            prefs[Keys.persona] = settings.voice.persona.name
         }
     }
 
@@ -118,6 +167,17 @@ class SassStore(context: Context) {
         appContext.sassDataStore.edit { prefs -> prefs[Keys.lastLine] = text }
     }
 
+    suspend fun addHistory(entry: HistoryEntry) {
+        appContext.sassDataStore.edit { prefs ->
+            val updated = withHistoryEntry(decodeHistory(prefs[Keys.history]), entry)
+            prefs[Keys.history] = encodeHistory(updated)
+        }
+    }
+
+    suspend fun clearHistory() {
+        appContext.sassDataStore.edit { prefs -> prefs.remove(Keys.history) }
+    }
+
     private fun decodeState(raw: String?): EngineState {
         if (raw.isNullOrBlank()) return EngineState()
         return try {
@@ -130,5 +190,26 @@ class SassStore(context: Context) {
         } catch (e: Exception) {
             EngineState()
         }
+    }
+
+    private fun decodeHistory(raw: String?): List<HistoryEntry> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return try {
+            val dto = json.decodeFromString(HistoryListDto.serializer(), raw)
+            dto.entries.mapNotNull { entry ->
+                val kind = TriggerKind.entries.firstOrNull { it.name == entry.kind }
+                    ?: return@mapNotNull null
+                HistoryEntry(atMillis = entry.atMillis, kind = kind, lineId = entry.lineId, text = entry.text)
+            }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun encodeHistory(entries: List<HistoryEntry>): String {
+        val dto = HistoryListDto(
+            entries = entries.map { HistoryDto(it.atMillis, it.kind.name, it.lineId, it.text) }
+        )
+        return json.encodeToString(HistoryListDto.serializer(), dto)
     }
 }

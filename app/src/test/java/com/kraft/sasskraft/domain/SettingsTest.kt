@@ -4,7 +4,9 @@
  */
 package com.kraft.sasskraft.domain
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -50,5 +52,29 @@ class SettingsTest {
         val settings = Settings(disabledPools = setOf("late_night"))
         assertTrue(settings.isPoolEnabled("battery_low"))
         assertFalse(settings.isPoolEnabled("late_night"))
+    }
+
+    @Test
+    fun threshold_defaults_match_the_domain_constants() {
+        val settings = Settings()
+        assertEquals(DEFAULT_LOW_PERCENT, settings.lowBatteryPercent)
+        assertEquals(DEFAULT_HOT_C, settings.hotBatteryC, 0.0001f)
+    }
+
+    @Test
+    fun schedule_and_ringer_defaults() {
+        val settings = Settings()
+        assertEquals(SCHEDULED_MORNING_MINUTE, settings.scheduledMorningMinuteOfDay)
+        assertEquals(SCHEDULED_NIGHT_MINUTE, settings.scheduledNightMinuteOfDay)
+        assertTrue(settings.obeyRingerMode)
+        assertFalse(settings.companionEnabled)
+    }
+
+    @Test
+    fun voice_defaults_are_amy_and_balanced() {
+        val settings = Settings()
+        assertEquals(VoicePack.AMY, settings.voice.voicePack)
+        assertEquals(Persona.BALANCED, settings.voice.persona)
+        assertNull(settings.voice.persona.tone)
     }
 }
