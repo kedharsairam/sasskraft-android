@@ -46,16 +46,6 @@ class LibraryAssetTest {
                 val obj = line.jsonObject
                 allIds += obj.getValue("id").jsonPrimitive.content
                 assertTrue(obj.getValue("text").jsonPrimitive.content.isNotBlank())
-                val textTe = obj["text_te"]?.jsonPrimitive?.content
-                assertTrue(
-                    "${obj.getValue("id").jsonPrimitive.content} has no Telugu text",
-                    !textTe.isNullOrBlank(),
-                )
-                // Telugu script must actually be Telugu (U+0C00..U+0C7F), not English pasted in.
-                assertTrue(
-                    "${obj.getValue("id").jsonPrimitive.content} text_te is not in Telugu script",
-                    textTe!!.any { it in '\u0C00'..'\u0C7F' },
-                )
                 val tone = obj.getValue("tone").jsonPrimitive.content
                 assertTrue("unknown tone $tone", Tone.entries.any { it.name == tone })
             }

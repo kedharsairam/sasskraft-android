@@ -16,6 +16,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.media.AudioAttributes
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
@@ -24,11 +28,14 @@ import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
+import android.provider.Settings as AndroidSettings
 import android.service.quicksettings.TileService
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -45,24 +52,31 @@ import com.kraft.sasskraft.domain.ALL_DAYS_MASK
 import com.kraft.sasskraft.domain.AudioMode
 import com.kraft.sasskraft.domain.BatteryReading
 import com.kraft.sasskraft.domain.CompanionEngine
+import com.kraft.sasskraft.domain.FaceDownDetector
 import com.kraft.sasskraft.domain.HistoryEntry
+import com.kraft.sasskraft.domain.LightDetector
 import com.kraft.sasskraft.domain.SNOOZE_ONE_HOUR_MILLIS
 import com.kraft.sasskraft.domain.SassLibrary
 import com.kraft.sasskraft.domain.Settings
+import com.kraft.sasskraft.domain.ShakeDetector
 import com.kraft.sasskraft.domain.SoundMode
+import com.kraft.sasskraft.domain.StillnessTracker
 import com.kraft.sasskraft.domain.TriggerEvent
 import com.kraft.sasskraft.domain.TriggerKind
+import com.kraft.sasskraft.domain.WaveDetector
+import com.kraft.sasskraft.domain.airplaneTrigger
 import com.kraft.sasskraft.domain.batteryTrigger
 import com.kraft.sasskraft.domain.bluetoothTrigger
-import com.kraft.sasskraft.domain.displayText
 import com.kraft.sasskraft.domain.headsetTrigger
 import com.kraft.sasskraft.domain.isCallMode
 import com.kraft.sasskraft.domain.isPhoneQuiet
 import com.kraft.sasskraft.domain.isScheduledDay
 import com.kraft.sasskraft.domain.nextScheduleOccurrence
+import com.kraft.sasskraft.domain.powerSaveTrigger
 import com.kraft.sasskraft.domain.scheduleSlots
 import com.kraft.sasskraft.domain.screenOnTrigger
 import com.kraft.sasskraft.domain.unlockTrigger
+import com.kraft.sasskraft.domain.vpnTrigger
 import com.kraft.sasskraft.domain.wifiTrigger
 import com.kraft.sasskraft.domain.withinScheduleGrace
 import kotlinx.coroutines.CoroutineScope
@@ -105,6 +119,9 @@ class CompanionService : Service() {
         const val EXTRA_SCHEDULE_KIND = "schedule_kind"
         const val EXTRA_POOL_ID = "pool_id"
 
+        /** Set by [BootReceiver] so the service announces the reboot once it is up. */
+        const val EXTRA_FROM_BOOT = "from_boot"
+
         private const val TAG = "SassKraftService"
         private const val CHANNEL_ID = "companion"
         private const val NOTIFICATION_ID = 1
@@ -113,6 +130,7 @@ class CompanionService : Service() {
         private const val EXTRA_HEADPHONE_STATE = "state"
         private const val HEADPHONE_UNPLUGGED = 0
         private const val HEADPHONE_PLUGGED = 1
+        private const val EXTRA_AIRPLANE_STATE = "state"
         private const val SCHEDULE_REQUEST_BASE = 1000
         private const val PAUSE_REFRESH_REQUEST_CODE = 2000
 
@@ -133,9 +151,30 @@ class CompanionService : Service() {
     private var headsetPlugged: Boolean? = null
     private var wifiConnected: Boolean? = null
     private var bluetoothConnected: Boolean? = null
+    private var powerSaveOn: Boolean? = null
+    private var airplaneModeOn: Boolean? = null
+    private var vpnConnected: Boolean? = null
+
+    /** True after the low-storage broadcast; gates storage-cleared so a sticky OK is ignored. */
+    private var storageLow = false
 
     /** The networks the default-network callback currently considers default, and whether each is Wi-Fi. */
     private val defaultNetworks = mutableMapOf<Network, Boolean>()
+
+    /** VPN networks currently reported by the VPN transport callback. */
+    private val vpnNetworks = mutableSetOf<Network>()
+
+    // Sensor triggers. The accelerometer and proximity listeners run only while the
+    // screen is on; the light sensor (on-change) is registered for the service's lifetime.
+    private var accelerometer: Sensor? = null
+    private var proximitySensor: Sensor? = null
+    private var lightSensor: Sensor? = null
+    private var screenSensorsRegistered = false
+    private val faceDownDetector = FaceDownDetector()
+    private val shakeDetector = ShakeDetector()
+    private val waveDetector = WaveDetector()
+    private val lightDetector = LightDetector()
+    private var stillnessTracker = StillnessTracker(System.currentTimeMillis())
 
     private val audioManager: AudioManager? by lazy { getSystemService(AudioManager::class.java) }
     private val focusRequest: AudioFocusRequest by lazy {
@@ -163,11 +202,22 @@ class CompanionService : Service() {
     /**
      * Storage-low is a regular sticky broadcast (no permission). The sticky value returned
      * at registration is the baseline and does not call onReceive, so only the device
-     * actually crossing the low-storage threshold fires.
+     * actually crossing the low-storage threshold fires. Storage-cleared only fires when
+     * this service saw the low broadcast first, so a device that was never low (or a sticky
+     * OK delivered at registration) never announces "storage cleared".
      */
     private val storageReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action == Intent.ACTION_DEVICE_STORAGE_LOW) emit(TriggerKind.STORAGE_LOW)
+            when (intent?.action) {
+                Intent.ACTION_DEVICE_STORAGE_LOW -> {
+                    storageLow = true
+                    emit(TriggerKind.STORAGE_LOW)
+                }
+                Intent.ACTION_DEVICE_STORAGE_OK -> if (storageLow) {
+                    storageLow = false
+                    emit(TriggerKind.STORAGE_CLEARED)
+                }
+            }
         }
     }
 
@@ -187,6 +237,79 @@ class CompanionService : Service() {
             defaultNetworks.remove(network)
             updateWifi(defaultNetworks.values.any { it })
         }
+    }
+
+    /**
+     * Any network with the VPN transport appearing or disappearing. Tracking the set of
+     * networks avoids a false "disconnected" when one of several VPN networks goes away.
+     * No permission beyond ACCESS_NETWORK_STATE is needed; the callback observes state
+     * only and cannot route or inspect traffic.
+     */
+    private val vpnCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            vpnNetworks += network
+            updateVpn(vpnNetworks.isNotEmpty())
+        }
+
+        override fun onLost(network: Network) {
+            vpnNetworks -= network
+            updateVpn(vpnNetworks.isNotEmpty())
+        }
+    }
+
+    /** System battery-saver switch; PowerManager is the source of the current state. */
+    private val powerSaveReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != PowerManager.ACTION_POWER_SAVE_MODE_CHANGED) return
+            val on = getSystemService(PowerManager::class.java)?.isPowerSaveMode ?: return
+            powerSaveTrigger(powerSaveOn, on)?.let { emit(it) }
+            powerSaveOn = on
+        }
+    }
+
+    /** Airplane mode is a sticky system broadcast; the baseline is read from Settings.Global. */
+    private val airplaneReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != Intent.ACTION_AIRPLANE_MODE_CHANGED) return
+            val on = intent.getBooleanExtra(EXTRA_AIRPLANE_STATE, false)
+            airplaneTrigger(airplaneModeOn, on)?.let { emit(it) }
+            airplaneModeOn = on
+        }
+    }
+
+    /**
+     * Accelerometer, proximity and light samples. The accelerometer feeds face-down,
+     * shake and stillness detection; proximity feeds the hand-wave detector; light feeds
+     * the dark/bright edges. Every detector is pure and lives in the domain, and the
+     * accelerometer/proximity registrations are removed when the screen turns off.
+     */
+    private val sensorListener = object : SensorEventListener {
+        override fun onSensorChanged(event: SensorEvent) {
+            val now = System.currentTimeMillis()
+            val values = event.values ?: return
+            when (event.sensor.type) {
+                Sensor.TYPE_ACCELEROMETER -> {
+                    if (values.size < 3) return
+                    val x = values[0]
+                    val y = values[1]
+                    val z = values[2]
+                    stillnessTracker.onAccelerometer(x, y, z, now)?.let { emit(it) }
+                    if (faceDownDetector.onSample(x, y, z, now)) emit(TriggerKind.FACE_DOWN)
+                    if (shakeDetector.onSample(x, y, z, now)) emit(TriggerKind.SHAKEN)
+                }
+                Sensor.TYPE_PROXIMITY -> {
+                    if (values.isEmpty()) return
+                    val near = values[0] < event.sensor.maximumRange
+                    if (waveDetector.onSample(near, now)) emit(TriggerKind.WAVE)
+                }
+                Sensor.TYPE_LIGHT -> {
+                    if (values.isEmpty()) return
+                    lightDetector.onSample(values[0])?.let { emit(it) }
+                }
+            }
+        }
+
+        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
     }
 
     /**
@@ -225,14 +348,20 @@ class CompanionService : Service() {
                         )
                     }
                 }
-                Intent.ACTION_SCREEN_OFF -> emit(TriggerKind.IDLE)
-                Intent.ACTION_SCREEN_ON -> scope.launch {
-                    val current = store.settings.first()
-                    screenOnTrigger(
-                        minuteOfDay = minuteOfDayNow(),
-                        lateNightStartMinute = current.lateNightStartMinuteOfDay,
-                        lateNightEndMinute = current.lateNightEndMinuteOfDay,
-                    )?.let { emit(it) }
+                Intent.ACTION_SCREEN_OFF -> {
+                    stopScreenSensors()
+                    emit(TriggerKind.IDLE)
+                }
+                Intent.ACTION_SCREEN_ON -> {
+                    startScreenSensors()
+                    scope.launch {
+                        val current = store.settings.first()
+                        screenOnTrigger(
+                            minuteOfDay = minuteOfDayNow(),
+                            lateNightStartMinute = current.lateNightStartMinuteOfDay,
+                            lateNightEndMinute = current.lateNightEndMinuteOfDay,
+                        )?.let { emit(it) }
+                    }
                 }
                 Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED -> scheduleAlarms()
             }
@@ -326,11 +455,34 @@ class CompanionService : Service() {
         ContextCompat.registerReceiver(
             this,
             storageReceiver,
-            IntentFilter(Intent.ACTION_DEVICE_STORAGE_LOW),
+            IntentFilter().apply {
+                addAction(Intent.ACTION_DEVICE_STORAGE_LOW)
+                addAction(Intent.ACTION_DEVICE_STORAGE_OK)
+            },
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        powerSaveOn = getSystemService(PowerManager::class.java)?.isPowerSaveMode == true
+        ContextCompat.registerReceiver(
+            this,
+            powerSaveReceiver,
+            IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        airplaneModeOn = AndroidSettings.Global.getInt(
+            contentResolver,
+            AndroidSettings.Global.AIRPLANE_MODE_ON,
+            0,
+        ) != 0
+        ContextCompat.registerReceiver(
+            this,
+            airplaneReceiver,
+            IntentFilter(Intent.ACTION_AIRPLANE_MODE_CHANGED),
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
         registerNetworkCallback()
+        registerVpnCallback()
         registerAudioDeviceCallback()
+        registerSensors()
         scope.launch {
             store.settings.collect { current ->
                 settings = current
@@ -373,6 +525,60 @@ class CompanionService : Service() {
     private fun updateWifi(current: Boolean) {
         wifiTrigger(wifiConnected, current)?.let { emit(it) }
         wifiConnected = current
+    }
+
+    private fun registerVpnCallback() {
+        val manager = getSystemService(ConnectivityManager::class.java) ?: return
+        // The default request includes NET_CAPABILITY_NOT_VPN; removing it lets the
+        // callback match VPN networks, whose transport is TRANSPORT_VPN.
+        val request = NetworkRequest.Builder()
+            .addTransportType(NetworkCapabilities.TRANSPORT_VPN)
+            .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+            .build()
+        runCatching { manager.registerNetworkCallback(request, vpnCallback, Handler(Looper.getMainLooper())) }
+    }
+
+    private fun updateVpn(current: Boolean) {
+        vpnTrigger(vpnConnected, current)?.let { emit(it) }
+        vpnConnected = current
+    }
+
+    private fun registerSensors() {
+        val manager = getSystemService(SensorManager::class.java) ?: return
+        accelerometer = manager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+        proximitySensor = manager.getDefaultSensor(Sensor.TYPE_PROXIMITY)
+        lightSensor = manager.getDefaultSensor(Sensor.TYPE_LIGHT)
+        stillnessTracker = StillnessTracker(System.currentTimeMillis())
+        // The light sensor is on-change and costs nothing to keep registered: it only
+        // reports when the reading actually moves.
+        lightSensor?.let { manager.registerListener(sensorListener, it, SensorManager.SENSOR_DELAY_NORMAL) }
+        if (getSystemService(PowerManager::class.java)?.isInteractive == true) startScreenSensors()
+    }
+
+    /**
+     * Registers the accelerometer and proximity listeners for the screen-on session and
+     * resets the detectors (and the stillness baseline) so an hour of screen-off time or
+     * an old orientation never leaks into the next reading.
+     */
+    private fun startScreenSensors() {
+        if (screenSensorsRegistered) return
+        val manager = getSystemService(SensorManager::class.java) ?: return
+        faceDownDetector.reset()
+        shakeDetector.reset()
+        waveDetector.reset()
+        stillnessTracker.resetBaseline(System.currentTimeMillis())
+        accelerometer?.let { manager.registerListener(sensorListener, it, SensorManager.SENSOR_DELAY_UI) }
+        proximitySensor?.let { manager.registerListener(sensorListener, it, SensorManager.SENSOR_DELAY_UI) }
+        screenSensorsRegistered = true
+    }
+
+    private fun stopScreenSensors() {
+        if (!screenSensorsRegistered) return
+        screenSensorsRegistered = false
+        val manager = getSystemService(SensorManager::class.java) ?: return
+        // Unregister per sensor: the light listener must stay registered.
+        accelerometer?.let { manager.unregisterListener(sensorListener, it) }
+        proximitySensor?.let { manager.unregisterListener(sensorListener, it) }
     }
 
     private fun registerAudioDeviceCallback() {
@@ -430,6 +636,7 @@ class CompanionService : Service() {
                 requestTileRefresh()
             }
         }
+        if (intent?.getBooleanExtra(EXTRA_FROM_BOOT, false) == true) emit(TriggerKind.DEVICE_BOOTED)
         return START_STICKY
     }
 
@@ -440,7 +647,11 @@ class CompanionService : Service() {
         runCatching { unregisterReceiver(deviceReceiver) }
         runCatching { unregisterReceiver(headsetReceiver) }
         runCatching { unregisterReceiver(storageReceiver) }
+        runCatching { unregisterReceiver(powerSaveReceiver) }
+        runCatching { unregisterReceiver(airplaneReceiver) }
         runCatching { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(networkCallback) }
+        runCatching { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(vpnCallback) }
+        runCatching { getSystemService(SensorManager::class.java)?.unregisterListener(sensorListener) }
         runCatching { audioManager?.unregisterAudioDeviceCallback(audioDeviceCallback) }
         runCatching { getSystemService(AlarmManager::class.java)?.cancel(pauseRefreshPendingIntent()) }
         scope.cancel()
@@ -496,7 +707,7 @@ class CompanionService : Service() {
         store.saveState(pick.state)
         val spoke = speakWithFocus { voice.speak(pick.line, current.voice) }
         if (spoke) {
-            val display = pick.line.displayText(current.voice)
+            val display = pick.line.text
             store.setLastLine(display)
             store.addHistory(
                 HistoryEntry(

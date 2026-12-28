@@ -62,6 +62,45 @@ enum class TriggerKind(
 
     /** The user tapped "Say something": speaks even when muted or in quiet hours. */
     MANUAL("manual", bypassesGates = true),
+
+    /**
+     * The battery cooled back below the hot threshold minus hysteresis after having been
+     * hot, or climbed back above the low threshold after having been at or below it.
+     * Both are edges in [batteryTrigger], so the existing hot/low warnings are not repeated.
+     */
+    BATTERY_COOLED("battery_cooled"),
+    BATTERY_RECOVERED("battery_recovered"),
+
+    /** The system battery saver was switched on or off (ACTION_POWER_SAVE_MODE_CHANGED). */
+    BATTERY_SAVER_ON("battery_saver_on"),
+    BATTERY_SAVER_OFF("battery_saver_off"),
+
+    /** Airplane mode was switched on or off (ACTION_AIRPLANE_MODE_CHANGED). */
+    AIRPLANE_MODE_ON("airplane_mode_on"),
+    AIRPLANE_MODE_OFF("airplane_mode_off"),
+
+    /** A VPN network appeared or disappeared (ConnectivityManager TRANSPORT_VPN callback). */
+    VPN_CONNECTED("vpn_connected"),
+    VPN_DISCONNECTED("vpn_disconnected"),
+
+    /** Storage space was reclaimed after a low-storage warning (ACTION_DEVICE_STORAGE_OK). */
+    STORAGE_CLEARED("storage_cleared"),
+
+    /** The companion resumed after a reboot (BootReceiver hands the service this event). */
+    DEVICE_BOOTED("device_booted"),
+
+    /**
+     * Sensor triggers. The accelerometer and proximity sensor are only read while the
+     * screen is on; the light sensor is an on-change sensor listened to at its natural
+     * rate. Hardware without the sensor shows its rows as unavailable in the app.
+     */
+    FACE_DOWN("face_down"),
+    SHAKEN("shaken"),
+    MOVED_AFTER_STILL("moved_after_still"),
+    STILL_TOO_LONG("still_too_long"),
+    WAVE("wave"),
+    LIGHTS_OFF("lights_off"),
+    LIGHTS_ON("lights_on"),
 }
 
 /**

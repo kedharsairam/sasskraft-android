@@ -17,7 +17,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.kraft.sasskraft.R
 import com.kraft.sasskraft.domain.Persona
-import com.kraft.sasskraft.domain.VoiceLanguage
 import com.kraft.sasskraft.domain.VoicePack
 import com.kraft.sasskraft.ui.icons.SassIcons
 import com.kraft.ui.tokens.KraftColors
@@ -48,32 +47,15 @@ internal fun VoiceScreen(
             }
         }
 
-        item { SectionHeader(stringResource(R.string.language_english)) }
         item {
             Group {
-                val packs = VoicePack.entries.filter { it.language == VoiceLanguage.ENGLISH }
-                packs.forEachIndexed { index, pack ->
+                VoicePack.entries.forEachIndexed { index, pack ->
                     CheckmarkRow(
                         title = stringResource(voicePackLabel(pack)),
                         selected = voice.voicePack == pack,
                         onClick = { actions.voicePack(pack) },
                     )
-                    if (index != packs.lastIndex) GroupDivider()
-                }
-            }
-        }
-
-        item { SectionHeader(stringResource(R.string.language_telugu)) }
-        item {
-            Group {
-                val packs = VoicePack.entries.filter { it.language == VoiceLanguage.TELUGU }
-                packs.forEachIndexed { index, pack ->
-                    CheckmarkRow(
-                        title = stringResource(voicePackLabel(pack)),
-                        selected = voice.voicePack == pack,
-                        onClick = { actions.voicePack(pack) },
-                    )
-                    if (index != packs.lastIndex) GroupDivider()
+                    if (index != VoicePack.entries.lastIndex) GroupDivider()
                 }
             }
         }
@@ -201,9 +183,6 @@ private fun voicePackLabel(pack: VoicePack): Int = when (pack) {
     VoicePack.RYAN -> R.string.voice_pack_ryan
     VoicePack.ALAN -> R.string.voice_pack_alan
     VoicePack.CORI -> R.string.voice_pack_cori
-    VoicePack.MAYA -> R.string.voice_pack_maya
-    VoicePack.PADMAVATHI -> R.string.voice_pack_padmavathi
-    VoicePack.VENKATESH -> R.string.voice_pack_venkatesh
 }
 
 @StringRes

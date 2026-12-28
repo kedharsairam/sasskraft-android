@@ -31,7 +31,7 @@ import com.kraft.ui.motion.rememberReduceMotion
 /** Every destination in the app. Each tab keeps one level of pushed detail pages. */
 internal enum class Page {
     NOW, HISTORY,
-    TRIGGERS, BATTERY, CONNECTIONS, SCREEN_UNLOCK, SCHEDULE, STORAGE,
+    TRIGGERS, BATTERY, CONNECTIONS, SCREEN_UNLOCK, SCHEDULE, STORAGE, SENSORS, DEVICE,
     VOICE, PERSONA, SYSTEM_VOICE,
     SETTINGS, ABOUT,
 }
@@ -39,7 +39,8 @@ internal enum class Page {
 private val Page.tab: SassTab
     get() = when (this) {
         Page.NOW, Page.HISTORY -> SassTab.NOW
-        Page.TRIGGERS, Page.BATTERY, Page.CONNECTIONS, Page.SCREEN_UNLOCK, Page.SCHEDULE, Page.STORAGE -> SassTab.TRIGGERS
+        Page.TRIGGERS, Page.BATTERY, Page.CONNECTIONS, Page.SCREEN_UNLOCK, Page.SCHEDULE, Page.STORAGE,
+        Page.SENSORS, Page.DEVICE -> SassTab.TRIGGERS
         Page.VOICE, Page.PERSONA, Page.SYSTEM_VOICE -> SassTab.VOICE
         Page.SETTINGS, Page.ABOUT -> SassTab.SETTINGS
     }
@@ -141,6 +142,16 @@ fun MainScreen(
                         onBack = { page = Page.TRIGGERS },
                     )
                     Page.STORAGE -> StorageScreen(
+                        state = state,
+                        actions = actions,
+                        onBack = { page = Page.TRIGGERS },
+                    )
+                    Page.SENSORS -> SensorsScreen(
+                        state = state,
+                        actions = actions,
+                        onBack = { page = Page.TRIGGERS },
+                    )
+                    Page.DEVICE -> DeviceScreen(
                         state = state,
                         actions = actions,
                         onBack = { page = Page.TRIGGERS },

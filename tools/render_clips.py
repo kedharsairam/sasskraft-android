@@ -9,10 +9,10 @@ Opus, 48 kHz mono). Each line's Tone is baked in as a length_scale offset
 (rate), so playback needs no pitch or rate tuning. The phone never touches
 the network; clips are played straight from assets.
 
-English packs read `text`; Telugu packs (`--lang te`) read `text_te`. Opus
-only accepts 8/12/16/24/48 kHz, so the voice's native 22.05 kHz output is
-resampled to 48 kHz before encoding. At compression_level 0.95 the clips land
-near 20 kbps, roughly a third of the old Vorbis size per line.
+Every pack speaks the line's `text`. Opus only accepts 8/12/16/24/48 kHz, so
+the voice's native 22.05 kHz output is resampled to 48 kHz before encoding.
+At compression_level 0.95 the clips land near 20 kbps, roughly a third of the
+old Vorbis size per line.
 
 Rendering is CPU-bound, so `--jobs N` runs N worker processes (each loads the
 model once). Keep it at 4 or below on a 4 GB machine.
@@ -26,9 +26,6 @@ Usage:
     PYTHONPATH=/tmp/opencode/clip-py python3 tools/render_clips.py \
         --pack amy --model /tmp/opencode/piper-voices/en_US-amy-medium.onnx \
         --jobs 4
-    PYTHONPATH=/tmp/opencode/clip-py python3 tools/render_clips.py \
-        --pack te_maya --lang te \
-        --model /tmp/opencode/piper-voices/te_IN-maya-medium.onnx --jobs 4
 """
 from __future__ import annotations
 
@@ -107,12 +104,6 @@ def main() -> int:
     parser.add_argument("--pack", default="amy", help="voice pack directory under assets/clips/")
     parser.add_argument("--model", required=True, help="path to piper .onnx voice model")
     parser.add_argument(
-        "--lang",
-        choices=("en", "te"),
-        default="en",
-        help="which text to speak: en uses `text`, te uses `text_te`",
-    )
-    parser.add_argument(
         "--jobs",
         type=int,
         default=1,
@@ -131,7 +122,6 @@ def main() -> int:
     out_dir = pathlib.Path(args.out) if args.out else repo / "app/src/main/assets/clips" / args.pack
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    text_field = "text" if args.lang == "en" else "text_te"
     tasks: list[tuple[str, str, str, str]] = []
     skipped = 0
     skipped_bytes = 0
@@ -142,9 +132,9 @@ def main() -> int:
                 skipped += 1
                 skipped_bytes += target.stat().st_size
                 continue
-            text = (line.get(text_field) or "").strip()
+            text = (line.get("text") or "").strip()
             if not text:
-                print(f"line {line['id']} has no {text_field}", file=sys.stderr)
+                print(f"line {line['id']} has no text", file=sys.stderr)
                 return 1
             tasks.append((line["id"], line["tone"], text, str(target)))
 

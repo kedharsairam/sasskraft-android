@@ -14,7 +14,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BatteryStd
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -112,6 +114,24 @@ internal fun TriggersScreen(
                     poolIds = storagePools,
                     state = state,
                     onClick = { onOpenCategory(Page.STORAGE) },
+                )
+                GroupDivider(inset = IconRowDividerInset)
+                CategoryRow(
+                    title = stringResource(R.string.category_sensors),
+                    icon = Icons.Filled.Sensors,
+                    color = KraftColors.AuroraTeal,
+                    poolIds = sensorPools,
+                    state = state,
+                    onClick = { onOpenCategory(Page.SENSORS) },
+                )
+                GroupDivider(inset = IconRowDividerInset)
+                CategoryRow(
+                    title = stringResource(R.string.category_device),
+                    icon = Icons.Filled.RestartAlt,
+                    color = KraftColors.AuroraPink,
+                    poolIds = devicePools,
+                    state = state,
+                    onClick = { onOpenCategory(Page.DEVICE) },
                 )
             }
         }
@@ -293,6 +313,24 @@ internal fun StorageScreen(state: UiState, actions: MainActions, onBack: () -> U
     }
 }
 
+/** Accelerometer, proximity and light triggers; rows without their sensor are marked. */
+@Composable
+internal fun SensorsScreen(state: UiState, actions: MainActions, onBack: () -> Unit) {
+    DetailScreen(title = stringResource(R.string.category_sensors), backLabel = stringResource(R.string.tab_triggers), onBack = onBack) {
+        item { SectionHeader(stringResource(R.string.triggers_label)) }
+        item { TriggerList(poolIds = sensorPools, state = state, actions = actions) }
+        item { Footnote(stringResource(R.string.sensors_hint)) }
+    }
+}
+
+@Composable
+internal fun DeviceScreen(state: UiState, actions: MainActions, onBack: () -> Unit) {
+    DetailScreen(title = stringResource(R.string.category_device), backLabel = stringResource(R.string.tab_triggers), onBack = onBack) {
+        item { SectionHeader(stringResource(R.string.triggers_label)) }
+        item { TriggerList(poolIds = devicePools, state = state, actions = actions) }
+    }
+}
+
 // ─── Shared trigger row ─────────────────────────────────────────────────────────────
 
 /**
@@ -338,6 +376,16 @@ private fun TriggerSwitchRow(
     actions: MainActions,
     onOpenCooldown: () -> Unit,
 ) {
+    // A sensor row on hardware without that sensor is informational, not switchable.
+    val sensor = row.sensor
+    if (sensor != null && !state.sensors.has(sensor)) {
+        SettingsRow(
+            title = stringResource(row.label),
+            subtitle = stringResource(R.string.sensor_unavailable),
+            chevron = false,
+        )
+        return
+    }
     val defaultCooldown = state.poolCooldownDefaults[row.poolId] ?: 0
     val cooldown = state.settings.cooldownFor(row.poolId, defaultCooldown)
     val cooldownText = cooldownLabel(cooldown)

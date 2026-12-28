@@ -7,6 +7,8 @@ package com.kraft.sasskraft.presentation
 import android.app.Application
 import android.content.ComponentName
 import android.content.Intent
+import android.hardware.Sensor
+import android.hardware.SensorManager
 import android.os.PowerManager
 import android.provider.Settings as AndroidSettings
 import android.service.quicksettings.TileService
@@ -51,12 +53,24 @@ data class UiState(
     val speaking: Boolean = false,
     /** Loudness 0..1 of the line being spoken, from the clip envelope or TTS word ranges. */
     val speechAmplitude: Float = 0f,
+    /** Which sensors this phone exposes; sensor rows are marked unavailable without theirs. */
+    val sensors: SensorAvailability = SensorAvailability(),
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val store = SassStore(application)
     private val batteryExempt = MutableStateFlow(false)
     private val availableVoices = MutableStateFlow<List<String>>(emptyList())
+
+    /** Sensor hardware present on this phone, read once from SensorManager. */
+    private val sensorAvailability: SensorAvailability = run {
+        val manager = application.getSystemService(SensorManager::class.java)
+        SensorAvailability(
+            accelerometer = manager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null,
+            proximity = manager?.getDefaultSensor(Sensor.TYPE_PROXIMITY) != null,
+            light = manager?.getDefaultSensor(Sensor.TYPE_LIGHT) != null,
+        )
+    }
 
     /** Read once: the bundled library's per-pool cooldown defaults. */
     private val poolCooldownDefaults: Map<String, Int> =
@@ -79,6 +93,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 batteryExempt = exempt,
                 availableVoices = voices,
                 poolCooldownDefaults = poolCooldownDefaults,
+                sensors = sensorAvailability,
             )
         }
 
@@ -90,7 +105,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             SpeechActivity.amplitude,
         ) { state, history, speaking, amplitude ->
             state.copy(history = history, speaking = speaking, speechAmplitude = amplitude)
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UiState())
+        }.stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            UiState(sensors = sensorAvailability),
+        )
 
     private val app: Application get() = getApplication()
 

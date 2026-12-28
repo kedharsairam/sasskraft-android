@@ -38,6 +38,10 @@ fun batteryTrigger(
     val wasHot = previous.temperatureC != null && previous.temperatureC >= hotC
     val isHot = current.temperatureC != null && current.temperatureC >= hotC
     if (isHot && !wasHot) return TriggerKind.BATTERY_HOT
+    // A few degrees of hysteresis stop the "cooled" edge from chattering around hotC.
+    if (wasHot && current.temperatureC != null && current.temperatureC <= hotC - HOT_COOL_HYSTERESIS_C) {
+        return TriggerKind.BATTERY_COOLED
+    }
     if (current.full && !previous.full) return TriggerKind.BATTERY_FULL
     if (!current.plugged && previous.percent > criticalPercent && current.percent <= criticalPercent) {
         return TriggerKind.BATTERY_CRITICAL
@@ -48,9 +52,18 @@ fun batteryTrigger(
     if (current.plugged && !previous.plugged) return TriggerKind.CHARGING_STARTED
     // Unplugging at 100% is the expected follow-up to "battery full", not a warning.
     if (!current.plugged && previous.plugged && current.percent < 100) return TriggerKind.CHARGING_STOPPED
+    // Climbing back over the low threshold is the counterpart of the low warning. One
+    // reading at or below the threshold followed by one above is the edge, so no extra
+    // margin is needed — the next reading already has a previous above the threshold.
+    if (previous.percent <= lowPercent && current.percent > lowPercent) {
+        return TriggerKind.BATTERY_RECOVERED
+    }
     return null
 }
 
 const val DEFAULT_LOW_PERCENT = 15
 const val CRITICAL_BATTERY_PERCENT = 5
 const val DEFAULT_HOT_C = 40f
+
+/** Degrees below [DEFAULT_HOT_C] the battery must fall before the cooled edge fires. */
+const val HOT_COOL_HYSTERESIS_C = 3f

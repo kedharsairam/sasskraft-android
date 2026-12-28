@@ -4,22 +4,15 @@
  */
 package com.kraft.sasskraft.domain
 
-/** The language a rendered voice pack speaks. */
-enum class VoiceLanguage { ENGLISH, TELUGU }
-
 /**
  * Which rendered voice reads the clips. Each pack is a directory under `assets/clips/`
- * holding one clip per line, rendered offline from the same library — English packs
- * speak the English text, Telugu packs speak the Telugu text (`text_te`).
+ * holding one clip per line, rendered offline from the same library.
  */
-enum class VoicePack(val assetDir: String, val language: VoiceLanguage) {
-    AMY("amy", VoiceLanguage.ENGLISH),
-    RYAN("ryan", VoiceLanguage.ENGLISH),
-    ALAN("alan", VoiceLanguage.ENGLISH),
-    CORI("cori", VoiceLanguage.ENGLISH),
-    MAYA("te_maya", VoiceLanguage.TELUGU),
-    PADMAVATHI("te_padmavathi", VoiceLanguage.TELUGU),
-    VENKATESH("te_venkatesh", VoiceLanguage.TELUGU),
+enum class VoicePack(val assetDir: String) {
+    AMY("amy"),
+    RYAN("ryan"),
+    ALAN("alan"),
+    CORI("cori"),
 }
 
 /**

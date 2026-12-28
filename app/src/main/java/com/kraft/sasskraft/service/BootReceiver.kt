@@ -33,7 +33,9 @@ class BootReceiver : BroadcastReceiver() {
                 val enabled = SassStore(appContext).settings.first().companionEnabled
                 if (enabled) {
                     runCatching {
-                        ContextCompat.startForegroundService(appContext, CompanionService.intent(appContext))
+                        val intent = CompanionService.intent(appContext)
+                            .putExtra(CompanionService.EXTRA_FROM_BOOT, true)
+                        ContextCompat.startForegroundService(appContext, intent)
                     }.onFailure { Log.w(TAG, "boot autostart failed", it) }
                 }
             } finally {

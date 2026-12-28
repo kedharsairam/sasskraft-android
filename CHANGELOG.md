@@ -1,5 +1,45 @@
 # Changelog
 
+## 0.7.0 — 2026-12-28
+
+- **Seventeen new triggers.** Ten from existing signals: `battery_cooled` (hot battery
+  falls 3 °C below the hot threshold), `battery_recovered` (level climbs back above the
+  low threshold), `battery_saver_on` / `battery_saver_off`
+  (`ACTION_POWER_SAVE_MODE_CHANGED`), `airplane_mode_on` / `airplane_mode_off`
+  (`ACTION_AIRPLANE_MODE_CHANGED`, baseline from `Settings.Global.AIRPLANE_MODE_ON`),
+  `vpn_connected` / `vpn_disconnected` (`TRANSPORT_VPN` network callback),
+  `storage_cleared` (`ACTION_DEVICE_STORAGE_OK` only after a low warning) and
+  `device_booted` (boot extra on the service intent). Seven from the common phone sensors:
+  `face_down`, `shaken`, `moved_after_still`, `still_too_long` (accelerometer),
+  `wave` (proximity) and `lights_off` / `lights_on` (ambient light). New pure edge
+  functions in `ToggleSignal.kt` and `VpnSignal.kt`, and new pure detectors in
+  `SensorSignals.kt` (`FaceDownDetector`, `ShakeDetector`, `WaveDetector`,
+  `LightDetector`, `StillnessTracker`), all unit-tested.
+- **Battery-conscious sensors.** Accelerometer and proximity listeners are registered
+  only while the screen is on and removed on `ACTION_SCREEN_OFF`; the light sensor is an
+  on-change sensor registered for the service's lifetime. Stillness only counts time
+  observed while the screen is on and resets its baseline at screen-on. No new
+  permissions: sensors need none, and the manifest still pins the same seven.
+- **Telugu voices removed.** The three Telugu voice packs (Maya, Padmavathi, Venkatesh),
+  the `text_te` field on every line, `VoiceLanguage`, `SassLine.displayText()`, the
+  Telugu strings and the `--lang` option in `render_clips.py` are gone. A saved Telugu
+  pack selection falls back to Amy.
+- **Motion & sensors and Device categories.** The Triggers tab gains two category cards:
+  Motion & sensors (the seven sensor pools) and Device (`device_booted`). A sensor row on
+  hardware without that sensor shows "Not on this phone" and no switch; availability is
+  read once from `SensorManager`.
+- **Content: 408 new lines.** Every new pool carries 24 lines (6 per tone) and there are
+  still 24 in every existing pool: 21 → 38 pools, 504 → 912 lines, with clips in all four
+  voice packs: 4 × 408 = 1,632 new clips (Ogg Opus, 48 kHz mono). All four pack envelopes
+  were extended to 912 rows. `tools/make_envelopes.py` now rebuilds those envelopes
+  reproducibly from the rendered clips.
+- **Tests** — new `ToggleSignalTest` and `SensorSignalsTest`; `BatterySignalTest` adds
+  cooled/recovered cases, and `CompanionServiceTest` covers the boot extra, storage
+  cleared gating, battery-saver and airplane-mode edges, and the sensor wiring
+  (accelerometer/proximity/light events reach their triggers, screen-off unregisters
+  motion sensors while keeping light, and missing sensor hardware starts clean).
+- Version 0.7.0 / versionCode 9.
+
 ## 0.6.0 — 2026-12-28
 
 - **Redesigned UI — four tabs, Apple HIG-inspired.** The single scroll screen is gone:
