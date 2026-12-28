@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.8.0 — 2026-12-28
+
+- **One female voice, rendered with emotion.** The four piper packs (Amy, Ryan, Alan,
+  Cori) are replaced by a single voice rendered with Kokoro-82M (`af_heart`): 912 clips,
+  Ogg Opus 24 kHz mono, about 7 KiB each. Every line's tone (deadpan, cheeky, warm,
+  blunt) is directed at render time — pitch and rate from `Tone.kt` plus a per-tone
+  clause gap — so one consistent timbre covers all four emotions. The persona filter
+  still narrows a pool to one tone, and Balanced mixes all four. The APK drops from
+  35.1 MB to 7.9 MB (912 clips instead of 3,648).
+- **Voice tab simplified.** The voice-pack picker is gone (there is one voice); a pack
+  saved by an earlier version falls back to the bundled female voice.
+- **Renderer rewritten.** `tools/render_clips.py` now drives Kokoro (one voice, tone
+  direction, per-sentence synthesis with a clause gap, silence trimming, 4 ms fades,
+  peak normalisation to 0.95). The 48-step envelopes were rebuilt for the `female`
+  pack; `tools/make_envelopes.py` is unchanged.
+- **Tests** — `VoicePackTest` pins the single `female` pack, `SettingsTest` checks the
+  new default, and `LibraryAssetTest` validates 912 clips and envelopes in `female`
+  with no orphans.
+- Version 0.8.0 / versionCode 10.
+
 ## 0.7.0 — 2026-12-28
 
 - **Seventeen new triggers.** Ten from existing signals: `battery_cooled` (hot battery

@@ -1,6 +1,6 @@
 # SassKraft
 
-A pocket companion that talks back. It speaks from bundled offline clips (or the device's own text-to-speech as fallback) when the battery gets critical, low, full, hot, cooled, or recovered, when the battery saver, airplane mode, or a VPN is switched, when the charger, headset, or Bluetooth audio device goes in or out, when Wi-Fi comes or goes, when storage runs low or is cleared, when the phone boots, when you put it face down, shake it, wave at it, move it after sitting still, leave it still too long, or turn the lights on or off, when you unlock at morning or at midnight, when the screen wakes late at night or goes dark, on a daily schedule you set — or when you tap the button. Pre-rendered clips ship in the APK in four English voices, so most lines play without touching the system voice at all.
+A pocket companion that talks back. It speaks from bundled offline clips (or the device's own text-to-speech as fallback) when the battery gets critical, low, full, hot, cooled, or recovered, when the battery saver, airplane mode, or a VPN is switched, when the charger, headset, or Bluetooth audio device goes in or out, when Wi-Fi comes or goes, when storage runs low or is cleared, when the phone boots, when you put it face down, shake it, wave at it, move it after sitting still, leave it still too long, or turn the lights on or off, when you unlock at morning or at midnight, when the screen wakes late at night or goes dark, on a daily schedule you set — or when you tap the button. Pre-rendered clips ship in the APK in one female English voice, rendered with the line's tone (deadpan, cheeky, warm or blunt) baked in, so most lines play without touching the system voice at all.
 
 **No network permission.** Seven permissions, all explained in the manifest: notifications (the foreground notification), foreground service + media playback + special use (keeps the companion alive and lets boot resume it), battery-optimization exemption (the in-app "Allow background running" button), boot completed (resume the companion after a reboot only if you left it on), and network state (`ACCESS_NETWORK_STATE`, only so the Wi-Fi and VPN triggers can see network switches — it grants no ability to open a connection). No INTERNET permission, no accounts, no telemetry.
 
@@ -17,7 +17,7 @@ A pocket companion that talks back. It speaks from bundled offline clips (or the
 <p align="center">
   <img src="docs/triggers.png" alt="Trigger categories" width="210">
   <img src="docs/schedule.png" alt="Daily schedule" width="210">
-  <img src="docs/voice.png" alt="Voice packs and persona" width="210">
+  <img src="docs/voice.png" alt="Voice settings and persona" width="210">
 </p>
 
 ---
@@ -90,41 +90,43 @@ Four tabs — **Now** (status, Say something, Companion, Mute, snooze, last said
 - **Daily schedule** — morning and night nudge times, each with a Mon–Sun day-chip row. The running companion sets two allow-while-idle alarms and only speaks if the alarm lands within 30 minutes of its time (Doze can delay it), on a day switched on in the mask; an empty mask cancels that alarm. The night nudge is exempt from quiet hours; mute still silences it.
 - **Quiet when phone is silent** — automatic triggers stay silent while the phone is in silent or vibrate mode or under Do Not Disturb (the phone's own silence wins), and nothing speaks while the phone is ringing or in a call. Manual, pool previews and voice tests are explicit requests and bypass the silent-phone gate.
 - **Windows and cooldown** — morning and late-night unlock windows are time pickers; global cooldown is 30 s / 1 min / 2 min / 5 min. Quiet hours remain editable (default 22:00–07:00).
-- **Voice** — pick a rendered voice pack (Amy, Ryan, Alan, Cori), a persona (Balanced, Deadpan, Cheeky, Warm, Blunt — a tone filter over the existing library), a speech volume (20–100%, scales the line so it arrives quieter than what is playing without touching media volume), an installed offline English system voice, base pitch (0.7–1.3) and base rate (0.6–1.4), toggle pre-rendered clips, and press **Test voice** (exercises the clip path when clips are on) or **Test system voice** (always system TTS). When clips are on, the System voice page notes that it is only used as a fallback.
+- **Voice** — one bundled female voice (Kokoro `af_heart`) whose every clip is rendered with the line's tone; a persona (Balanced, Deadpan, Cheeky, Warm, Blunt — a tone filter over the existing library), a speech volume (20–100%, scales the line so it arrives quieter than what is playing without touching media volume), an installed offline English system voice, base pitch (0.7–1.3) and base rate (0.6–1.4), toggle pre-rendered clips, and press **Test voice** (exercises the clip path when clips are on) or **Test system voice** (always system TTS). When clips are on, the System voice page notes that it is only used as a fallback.
 - **History** — the last 50 spoken lines with their time, trigger and text; clear it with one button.
 - **Quick Settings tile** — tap the SassKraft tile to start the companion when it is off, or to toggle mute while it is on. Subtitle shows Off / Listening / Muted / Paused.
 - **Background** — on aggressive battery managers the Background card asks once to exempt the app from battery optimization, so the watcher survives the night.
 
 Audio playback requests transient audio focus (`AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK`), so music ducks for the line and resumes afterwards; the line is skipped if focus is refused.
 
-The engine never repeats a line until the pool cycles. Each line carries a `Tone` (deadpan, cheeky, warm, blunt); the system voice bends pitch and rate per tone, and each clip was rendered with the tone's rate baked in. The persona is a filter on tone, not a separate library — every pool carries all four tones.
+The engine never repeats a line until the pool cycles. Each line carries a `Tone` (deadpan, cheeky, warm, blunt); the system voice bends pitch and rate per tone, and each clip was rendered with the tone directed in (pitch, rate and a clause gap). The persona is a filter on tone, not a separate library — every pool carries all four tones.
 
 ### Pre-rendered clips
 
-Every one of the 912 lines has a clip in each of four voice packs:
+Every one of the 912 lines has a clip in the bundled female voice pack:
 
-| Pack | Voice | Model | Asset dir |
+| Voice | Model | Voice id | Asset dir |
 |---|---|---|---|
-| Amy | English (US, female) | `en_US-amy-medium` | `amy` |
-| Ryan | English (US, male) | `en_US-ryan-medium` | `ryan` |
-| Alan | English (GB, male) | `en_GB-alan-medium` | `alan` |
-| Cori | English (GB, female) | `en_GB-cori-high` | `cori` |
+| Female (English US) | `kokoro-v1.0.fp16.onnx` | `af_heart` | `female` |
 
-Clips live at `app/src/main/assets/clips/<asset dir>/<line id>.ogg` (Ogg Opus, 48 kHz mono, `compression_level=0.95`). Every pack speaks the line's `text`. They are rendered offline from the library JSON by `tools/render_clips.py` using [piper-tts](https://github.com/OHF-Voice/piper1-gpl) with the models above, the tone applied as a `length_scale` offset, and the native 22.05 kHz audio resampled to 48 kHz (Opus only accepts 8/12/16/24/48 kHz). `ClipVoiceEngine` plays `assets/clips/<voice pack>/<line>.ogg` with `MediaPlayer`; the `.ogg` assets are stored uncompressed (`androidResources { noCompress += "ogg" }`) so `AssetFileDescriptor` playback works. If a clip is missing, clips are switched off, or playback fails, `AndroidTtsEngine` speaks the line instead.
+Clips live at `app/src/main/assets/clips/female/<line id>.ogg` (Ogg Opus, 24 kHz mono, `compression_level=0.95`, about 7 KiB / 21 kbps each). They are rendered offline from the library JSON by `tools/render_clips.py` using [Kokoro-82M](https://github.com/thewh1teagle/kokoro-onnx) (`kokoro-onnx`), one voice for every line so the timbre stays consistent. Each line's tone is directed at render time: DEADPAN 1.00× pitch / 1.00× rate / 0.30 s clause gap, CHEEKY 1.12 / 1.06 / 0.18 s, WARM 0.94 / 0.92 / 0.26 s, BLUNT 0.88 / 1.08 / 0.20 s (the pitch and rate multipliers match `domain/Tone.kt`). Sentences are synthesized separately with Kokoro speed `rate / pitch`, pitch-shifted by resampling, trimmed, faded 4 ms and peak-normalised to 0.95. `ClipVoiceEngine` plays `assets/clips/female/<line>.ogg` with `MediaPlayer`; the `.ogg` assets are stored uncompressed (`androidResources { noCompress += "ogg" }`) so `AssetFileDescriptor` playback works. If a clip is missing, clips are switched off, or playback fails, `AndroidTtsEngine` speaks the line instead.
 
-Each clip also ships a 48-step RMS loudness envelope in `app/src/main/assets/envelopes/<pack>.txt` (`lineId,base64(48 bytes)`, computed from the clip audio by `tools/make_envelopes.py` with `soundfile`: 48 equal segments, each segment's RMS relative to the clip's loudest segment, square-rooted and scaled to 0..255). `ClipEnvelopes` samples the envelope at the player's position so the voice bars on the Now tab follow the loudness of the line actually being spoken; `AndroidTtsEngine` uses the TTS `onRangeStart` word-boundary callback as its fallback. `SpeechActivity` carries the speaking flag and amplitude to the UI, which adds the **Speaking** state alongside Listening, Paused and Muted.
+Each clip also ships a 48-step RMS loudness envelope in `app/src/main/assets/envelopes/female.txt` (`lineId,base64(48 bytes)`, computed from the clip audio by `tools/make_envelopes.py` with `soundfile`: 48 equal segments, each segment's RMS relative to the clip's loudest segment, square-rooted and scaled to 0..255). `ClipEnvelopes` samples the envelope at the player's position so the voice bars on the Now tab follow the loudness of the line actually being spoken; `AndroidTtsEngine` uses the TTS `onRangeStart` word-boundary callback as its fallback. `SpeechActivity` carries the speaking flag and amplitude to the UI, which adds the **Speaking** state alongside Listening, Paused and Muted.
 
-Re-rendering clips (needs network once to fetch the voice models from `huggingface.co/rhasspy/piper-voices`):
+Re-rendering clips (needs network once to fetch the Kokoro model files from the `thewh1teagle/kokoro-onnx` GitHub releases):
 
 ```bash
-pip install --target /tmp/opencode/clip-py piper-tts soundfile scipy
-PYTHONPATH=/tmp/opencode/clip-py python3 tools/render_clips.py \
-    --pack amy --model /tmp/opencode/piper-voices/en_US-amy-medium.onnx --force --jobs 4
-# ... and likewise for ryan, alan, cori
+pip install --target /tmp/opencode/kokoro-py kokoro-onnx
+pip install --target /tmp/opencode/clip-py soundfile scipy numpy
+curl -L -o /tmp/opencode/kokoro/kokoro-v1.0.fp16.onnx \
+    https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.1/kokoro-v1.0.fp16.onnx
+curl -L -o /tmp/opencode/kokoro/voices-v1.0.bin \
+    https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.1/voices-v1.0.bin
+PYTHONPATH=/tmp/opencode/kokoro-py:/tmp/opencode/clip-py python3 tools/render_clips.py \
+    --model /tmp/opencode/kokoro/kokoro-v1.0.fp16.onnx \
+    --voices /tmp/opencode/kokoro/voices-v1.0.bin --force --jobs 6
 PYTHONPATH=/tmp/opencode/clip-py python3 tools/make_envelopes.py
 ```
 
-`--jobs N` runs N worker processes (keep it at 4 or below on a 4 GB machine). `tools/make_envelopes.py` rewrites the four `assets/envelopes/<pack>.txt` files from the rendered clips.
+`--jobs N` runs N worker processes (each loads the model once, ~300 MB; 6 is comfortable on a 12-core machine). `tools/make_envelopes.py` rewrites the `assets/envelopes/female.txt` file from the rendered clips.
 
 The companion runs as a foreground service — `mediaPlayback` below Android 14, `specialUse` from API 34 (Android 15 forbids `BOOT_COMPLETED` receivers from starting a `mediaPlayback` foreground service, and the boot receiver must be able to resume the companion). The boot receiver resumes it only if the user had it switched on (`companionEnabled`), and the scheduled alarms similarly check that flag.
 
@@ -176,7 +178,7 @@ app/src/main/java/com/kraft/sasskraft/
 │                  Formats, MainActions, MainViewModel
 └── ui/            theme/ SassKraftColors (coral accent) + SassKraftTheme on the Kraft type
                    scale + SassMetrics; icons/ SassIcons (in-house tab and nav glyphs)
-tools/render_clips.py        offline clip renderer (piper-tts + soundfile + scipy)
+tools/render_clips.py        offline clip renderer (Kokoro-82M / kokoro-onnx + soundfile + scipy)
 tools/make_envelopes.py      rebuilds the 48-step loudness envelopes from rendered clips
 app/src/main/assets/envelopes/   48-step RMS loudness envelopes, one file per voice pack
 ```
@@ -187,7 +189,7 @@ Built on the shared [kraft-foundation](https://github.com/kedharsairam/kraft-fou
 
 - **Adding a trigger** = one `TriggerKind` value + one pool in `assets/sass_library.json`. Battery, screen, unlock, headset, Wi-Fi, Bluetooth, VPN, airplane mode, battery saver, storage, schedule, boot and the accelerometer/proximity/light sensor triggers are wired in the service; a new broadcast or callback is one case calling the same `emit(kind)`.
 - **Voice is one seam** — `VoiceEngine` (`speak(line, profile)`, `say(text, profile)`). `ClipVoiceEngine` wraps `AndroidTtsEngine` and falls back to it whenever a clip is unavailable.
-- **Content changes without code** — lines, tones, cooldowns and pool ids live in the JSON asset (currently 912 lines across 38 pools; every pool has 24 lines, 6 per tone). Re-run `tools/render_clips.py` for every pack and then `tools/make_envelopes.py` after editing it; `LibraryAssetTest` fails if any line lacks a clip in any pack, any clip is orphaned, or any pool is not 24 lines with 6 per tone.
+- **Content changes without code** — lines, tones, cooldowns and pool ids live in the JSON asset (currently 912 lines across 38 pools; every pool has 24 lines, 6 per tone). Re-run `tools/render_clips.py` and then `tools/make_envelopes.py` after editing it; `LibraryAssetTest` fails if any line lacks a clip, any clip is orphaned, or any pool is not 24 lines with 6 per tone.
 - **Line ids are stable** — they key the no-repeat history and name the clip files, so they never change once shipped.
 
 ## Build & install
@@ -209,6 +211,8 @@ Pushing a `vX.Y.Z` tag runs `.github/workflows/release.yml`: checks the tag matc
 ## Verified on device
 
 Realme RMX3998 / Android 16 (API 36):
+
+- 0.8.0 (2026-12-28): installed in place over 0.7.0 (versionCode 10, data preserved; APK 35.1 → 7.9 MB, 912 clips in one female voice). The Voice tab shows the single voice with the pack picker gone (Voice clips, Persona, Speech volume, Test voice, System voice); `docs/voice.png` refreshed. Test voice and a Motion & sensors pool preview logged `clip pack=female line=manual_01` and `clip pack=female line=face_down_13`; the pack value saved by 0.7.0 fell back to the bundled female voice without a reset. A uiautomator sweep of the Voice tab found every target at least 48dp and the slider labelled. `testDebugUnitTest` 179/179, `lintDebug` two accepted warnings (BatteryLife, ObsoleteSdkInt), kraft-lint 0 errors.
 
 - 0.7.0 (2026-12-28): installed in place over 0.6.0 (versionCode 9, data preserved; APK 62.8 → 35.1 MB after the Telugu clips were removed). Triggers tab shows the two new category cards (Motion & sensors with all seven sensor rows and their cooldown/preview controls, Device with Phone booted); `docs/triggers.png` and `docs/voice.png` refreshed, and the Voice tab lists only Amy, Ryan, Alan and Cori. `dumpsys sensorservice` showed the service's sensor connection holding accelerometer, proximity and light while the screen was on, and only the light sensor once the screen went off (accelerometer and proximity unregistered). Toggling airplane mode off and on through `cmd connectivity` logged and played the new clips (`airplane_mode_off_01`, `airplane_mode_on_17`). On-device checks with `settings put global low_power` and `dumpsys battery set` / `unplug`: battery saver on/off (`battery_saver_on_04`, `battery_saver_off_04`), hot then cooled (`battery_hot_15`, `battery_cooled_06`), unplug then low then recovered (`charging_stopped_13`, `battery_low_08`, `battery_recovered_03`), with the battery reset afterwards and the global cooldown put back to 2m. Light-theme walk of Motion & sensors and Device; uiautomator audit of the sensor screen showed every clickable/checkable target at least 48dp (44dp minimum) and every preview/switch carrying a content label. Physical shake/face-down/wave/light events cannot be injected from adb on this phone; those detectors and the service wiring are covered by `SensorSignalsTest` (pure logic) and `CompanionServiceTest` (Robolectric `ShadowSensorManager`: accelerometer/proximity/light events reach their triggers, screen-off unregisters the motion sensors while light keeps running, and starting with no sensors works). `testDebugUnitTest` 179/179, `lintDebug` two accepted warnings (BatteryLife, ObsoleteSdkInt), kraft-lint 0 errors.
 

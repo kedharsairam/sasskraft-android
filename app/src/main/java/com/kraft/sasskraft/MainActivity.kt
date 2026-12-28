@@ -51,7 +51,6 @@ class MainActivity : ComponentActivity() {
         lateNightEnd = viewModel::setLateNightEnd,
         globalCooldown = viewModel::setGlobalCooldown,
         useClips = viewModel::setUseClips,
-        voicePack = viewModel::setVoicePack,
         persona = viewModel::setPersona,
         voiceName = viewModel::setVoiceName,
         basePitch = viewModel::setBasePitch,

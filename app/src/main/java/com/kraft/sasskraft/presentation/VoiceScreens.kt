@@ -17,7 +17,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.kraft.sasskraft.R
 import com.kraft.sasskraft.domain.Persona
-import com.kraft.sasskraft.domain.VoicePack
 import com.kraft.sasskraft.ui.icons.SassIcons
 import com.kraft.ui.tokens.KraftColors
 import com.kraft.ui.tokens.KraftSpacing
@@ -25,7 +24,7 @@ import kotlin.math.roundToInt
 
 private const val MIN_VOLUME = 0.2f
 
-/** The Voice tab: clips switch, voice packs, persona, speech volume, test voice. */
+/** The Voice tab: clips switch, persona, speech volume, test voice. */
 @Composable
 internal fun VoiceScreen(
     state: UiState,
@@ -44,19 +43,6 @@ internal fun VoiceScreen(
                     checked = voice.useClips,
                     onCheckedChange = actions.useClips,
                 )
-            }
-        }
-
-        item {
-            Group {
-                VoicePack.entries.forEachIndexed { index, pack ->
-                    CheckmarkRow(
-                        title = stringResource(voicePackLabel(pack)),
-                        selected = voice.voicePack == pack,
-                        onClick = { actions.voicePack(pack) },
-                    )
-                    if (index != VoicePack.entries.lastIndex) GroupDivider()
-                }
             }
         }
 
@@ -175,14 +161,6 @@ internal fun SystemVoiceScreen(state: UiState, actions: MainActions, onBack: () 
             onDismiss = { voiceSheetOpen = false },
         )
     }
-}
-
-@StringRes
-private fun voicePackLabel(pack: VoicePack): Int = when (pack) {
-    VoicePack.AMY -> R.string.voice_pack_amy
-    VoicePack.RYAN -> R.string.voice_pack_ryan
-    VoicePack.ALAN -> R.string.voice_pack_alan
-    VoicePack.CORI -> R.string.voice_pack_cori
 }
 
 @StringRes

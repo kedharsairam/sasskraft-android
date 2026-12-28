@@ -25,7 +25,6 @@ import com.kraft.sasskraft.domain.HistoryEntry
 import com.kraft.sasskraft.domain.Persona
 import com.kraft.sasskraft.domain.Settings
 import com.kraft.sasskraft.domain.TriggerKind
-import com.kraft.sasskraft.domain.VoicePack
 import com.kraft.sasskraft.domain.dayBit
 import com.kraft.sasskraft.domain.pauseUntilNextMinute
 import com.kraft.sasskraft.service.CompanionService
@@ -195,9 +194,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setUseClips(value: Boolean) =
         updateSettings { it.copy(voice = it.voice.copy(useClips = value)) }
-
-    fun setVoicePack(pack: VoicePack) =
-        updateSettings { it.copy(voice = it.voice.copy(voicePack = pack)) }
 
     fun setPersona(persona: Persona) =
         updateSettings { it.copy(voice = it.voice.copy(persona = persona)) }

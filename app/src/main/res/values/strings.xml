@@ -84,10 +84,6 @@
     <string name="schedule_night">Night nudge</string>
     <string name="schedule_hint">Fires on the days you pick while the companion is on. The night nudge ignores quiet hours; mute still silences it. A late alarm is skipped after 30 minutes.</string>
     <string name="use_clips_hint">Pre-rendered clips built per tone. Turn off to use the system text-to-speech.</string>
-    <string name="voice_pack_amy">Amy</string>
-    <string name="voice_pack_ryan">Ryan</string>
-    <string name="voice_pack_alan">Alan</string>
-    <string name="voice_pack_cori">Cori</string>
     <string name="speech_volume_label">Speech volume</string>
     <string name="persona_label">Persona</string>
     <string name="persona_balanced">Balanced</string>

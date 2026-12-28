@@ -5,14 +5,13 @@
 package com.kraft.sasskraft.domain
 
 /**
- * Which rendered voice reads the clips. Each pack is a directory under `assets/clips/`
- * holding one clip per line, rendered offline from the same library.
+ * Which rendered voice reads the clips. The bundled pack is one female voice (Kokoro
+ * `af_heart`) under `assets/clips/<assetDir>/`, holding one clip per line rendered
+ * offline from the same library. Each line's [Tone] is directed into its clip, so one
+ * voice covers every emotion while the timbre stays consistent.
  */
 enum class VoicePack(val assetDir: String) {
-    AMY("amy"),
-    RYAN("ryan"),
-    ALAN("alan"),
-    CORI("cori"),
+    FEMALE("female"),
 }
 
 /**
@@ -44,7 +43,7 @@ data class VoiceProfile(
     val baseRate: Float = 1.0f,
     val voiceName: String = "",
     val useClips: Boolean = true,
-    val voicePack: VoicePack = VoicePack.AMY,
+    val voicePack: VoicePack = VoicePack.FEMALE,
     val persona: Persona = Persona.BALANCED,
     val speechVolume: Float = 1.0f,
 )

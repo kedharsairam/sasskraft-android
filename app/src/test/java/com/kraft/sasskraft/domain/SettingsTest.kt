@@ -71,9 +71,9 @@ class SettingsTest {
     }
 
     @Test
-    fun voice_defaults_are_amy_and_balanced() {
+    fun voice_defaults_are_female_and_balanced() {
         val settings = Settings()
-        assertEquals(VoicePack.AMY, settings.voice.voicePack)
+        assertEquals(VoicePack.FEMALE, settings.voice.voicePack)
         assertEquals(Persona.BALANCED, settings.voice.persona)
         assertNull(settings.voice.persona.tone)
         assertEquals(1.0f, settings.voice.speechVolume, 0.0001f)

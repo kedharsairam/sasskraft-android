@@ -10,11 +10,9 @@ import org.junit.Test
 class VoicePackTest {
 
     @Test
-    fun every_voice_pack_has_a_unique_asset_dir() {
-        assertEquals(4, VoicePack.entries.size)
-        assertEquals(
-            VoicePack.entries.size,
-            VoicePack.entries.map { it.assetDir }.toSet().size,
-        )
+    fun one_female_voice_pack_owns_its_asset_dir() {
+        val pack = VoicePack.entries.single()
+        assertEquals(VoicePack.FEMALE, pack)
+        assertEquals("female", pack.assetDir)
     }
 }

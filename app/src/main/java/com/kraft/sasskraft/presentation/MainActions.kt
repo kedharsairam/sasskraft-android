@@ -6,7 +6,6 @@ package com.kraft.sasskraft.presentation
 
 import com.kraft.sasskraft.domain.Persona
 import com.kraft.sasskraft.domain.TriggerKind
-import com.kraft.sasskraft.domain.VoicePack
 import java.time.DayOfWeek
 
 /** Every action the screen can trigger; grouped so the composable signature stays readable. */
@@ -30,7 +29,6 @@ data class MainActions(
     val lateNightEnd: (Int) -> Unit,
     val globalCooldown: (Int) -> Unit,
     val useClips: (Boolean) -> Unit,
-    val voicePack: (VoicePack) -> Unit,
     val persona: (Persona) -> Unit,
     val voiceName: (String) -> Unit,
     val basePitch: (Float) -> Unit,
